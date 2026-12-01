@@ -25,11 +25,15 @@
   let ultimoResultado = null;
   let viewer = null;
   let primeiraCarga3D = true;
+  let precosUnitarios = {}; // id_item -> preço unitário em R$
 
   const $ = (id) => document.getElementById(id);
 
   function fmt(v, d = 2) {
     return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function fmtBRL(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
   function downloadFile(content, filename, mime) {
@@ -404,71 +408,169 @@
     $('resumoCards').innerHTML = cards.join('');
   }
 
-  function renderTabelasNormativas() {
-    const tab1Rows = Normas.TABELA_CONTRIBUICOES.map((t) => `
+  // ---------------------------------------------------------------------------
+  // QUANTITATIVOS & ORÇAMENTO (TABELA EDITÁVEL + EXPORTAÇÃO CSV)
+  // ---------------------------------------------------------------------------
+  function atualizarTotaisOrcamento() {
+    if (!ultimoResultado || !ultimoResultado.orcamento) return;
+    const itens = ultimoResultado.orcamento.itens;
+    const totCat = {};
+    let totalGeral = 0;
+
+    for (const it of itens) {
+      const pu = Math.max(0, Number(precosUnitarios[it.id]) || 0);
+      const sub = pu * it.quantidade;
+      totCat[it.categoria] = (totCat[it.categoria] || 0) + sub;
+      totalGeral += sub;
+      const cell = document.querySelector(`[data-sub-id="${it.id}"]`);
+      if (cell) cell.textContent = fmtBRL(sub);
+    }
+
+    for (const [cat, val] of Object.entries(totCat)) {
+      const cell = document.querySelector(`[data-cat-sub="${cat}"]`);
+      if (cell) cell.textContent = fmtBRL(val);
+    }
+
+    const totCell = $('orcTotalTableCell');
+    if (totCell) totCell.textContent = fmtBRL(totalGeral);
+    $('orcTotalGeral').textContent = fmtBRL(totalGeral);
+  }
+
+  function renderOrcamento(res) {
+    const orc = res.orcamento;
+    if (!orc) return;
+
+    // Agrupar itens por categoria mantendo a ordem
+    const grupos = new Map();
+    for (const it of orc.itens) {
+      if (!grupos.has(it.categoria)) grupos.set(it.categoria, []);
+      grupos.get(it.categoria).push(it);
+    }
+
+    const rows = [];
+    for (const [cat, lista] of grupos.entries()) {
+      rows.push(`<tr class="orc-cat-row"><td colspan="6">${cat}</td></tr>`);
+      for (const it of lista) {
+        const pu = precosUnitarios[it.id] !== undefined ? precosUnitarios[it.id] : '';
+        const sub = (Number(pu) || 0) * it.quantidade;
+        const qtdFmt = it.unidade === 'un' ? fmt(it.quantidade, 0) : fmt(it.quantidade, 2);
+        rows.push(`
+          <tr>
+            <td><strong>${it.descricao}</strong></td>
+            <td>${it.unidade}</td>
+            <td class="num"><strong>${qtdFmt}</strong></td>
+            <td class="num">
+              <input type="number" class="inp-preco" data-item-id="${it.id}" min="0" step="0.01" placeholder="0,00" value="${pu}" />
+            </td>
+            <td class="num" data-sub-id="${it.id}">${fmtBRL(sub)}</td>
+            <td style="color:#475569; font-size:11.6px;">${it.obs}</td>
+          </tr>
+        `);
+      }
+      rows.push(`
+        <tr class="orc-sub-row">
+          <td colspan="4" style="text-align:right;">Subtotal — ${cat}</td>
+          <td class="num" data-cat-sub="${cat}">R$ 0,00</td>
+          <td></td>
+        </tr>
+      `);
+    }
+
+    rows.push(`
+      <tr class="orc-total-row">
+        <td colspan="4" style="text-align:right;">TOTAL GERAL ESTIMADO</td>
+        <td class="num" id="orcTotalTableCell">R$ 0,00</td>
+        <td></td>
+      </tr>
+    `);
+
+    $('orcamentoTabelaWrap').innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Material / Serviço</th>
+            <th>Unid.</th>
+            <th class="num">Quantidade</th>
+            <th class="num">Preço Unit. (R$)</th>
+            <th class="num">Subtotal (R$)</th>
+            <th>Especificação / Observação</th>
+          </tr>
+        </thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    `;
+
+    $('orcamentoTabelaWrap').querySelectorAll('.inp-preco').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const val = inp.value === '' ? '' : Math.max(0, Number(inp.value) || 0);
+        if (val === '') delete precosUnitarios[inp.dataset.itemId];
+        else precosUnitarios[inp.dataset.itemId] = val;
+        atualizarTotaisOrcamento();
+      });
+    });
+
+    // Tabela por unidade
+    const uRows = orc.porUnidade.map((u) => `
       <tr>
-        <td>${t.nome}</td>
-        <td>${t.unidade}</td>
-        <td class="num">${t.q}</td>
-        <td class="num">${fmt(t.lf)}</td>
-        <td class="num">${t.dbo}</td>
-        <td>${t.normas.join(' / ')}</td>
+        <td><strong>${u.unidade}</strong></td>
+        <td class="num">${fmt(u.escavacaoM3)} m³</td>
+        <td class="num">${fmt(u.concretoM3)} m³</td>
+        <td class="num">${fmt(u.britaM3)} m³</td>
+        <td class="num">${fmt(u.impermeabM2)} m²</td>
+        <td class="num">${fmt(u.geotextilM2)} m²</td>
       </tr>
     `).join('');
 
-    const tabKRows = Object.entries(Normas.TABELA_K_LODO).map(([ano, v]) => `
-      <tr><td>${ano} ano(s)</td><td class="num">${v.frio}</td><td class="num">${v.medio}</td><td class="num">${v.quente}</td></tr>
-    `).join('');
-
-    const tabDRows = Normas.TABELA_T_FILTRO.map((r) => `
-      <tr><td>${r.faixa}</td><td class="num">${fmt(r.frio)}</td><td class="num">${fmt(r.medio)}</td><td class="num">${fmt(r.quente)}</td></tr>
-    `).join('');
-
-    const tabNRows = Normas.TABELA_TAXA_APLICACAO.map((r) => `
-      <tr><td class="num">${r.percolacao} min/m</td><td class="num"><strong>${fmt(r.taxa, 3)} m³/m².d</strong></td></tr>
-    `).join('');
-
-    const distRows = Normas.DISTANCIAS_MINIMAS.map((d) => `
-      <tr><td>${d.item}</td><td><strong>${d.distancia}</strong></td><td>${d.ref}</td></tr>
-    `).join('');
-
-    $('normasContainer').innerHTML = `
-      <div class="panel-card full">
-        <h3>Tabela 1 — Contribuições Diárias de Efluente (q) e Lodo Fresco (L<sub>f</sub>) <span class="badge-norma">NBR 17076:2024 / NBR 7229</span></h3>
-        <table class="data-table">
-          <thead><tr><th>Tipologia</th><th>Unidade</th><th class="num">q (L/un.d)</th><th class="num">Lf (L/un.d)</th><th class="num">DBO (g/d)</th><th>Normas</th></tr></thead>
-          <tbody>${tab1Rows}</tbody>
-        </table>
-      </div>
-      <div class="panel-card">
-        <h3>Tabela A.2 — Fator K de Acúmulo de Lodo (dias) <span class="badge-norma">NBR 17076 / 7229</span></h3>
-        <table class="data-table">
-          <thead><tr><th>Intervalo</th><th class="num">t ≤ 10 °C</th><th class="num">10 &lt; t ≤ 20 °C</th><th class="num">t &gt; 20 °C</th></tr></thead>
-          <tbody>${tabKRows}</tbody>
-        </table>
-      </div>
-      <div class="panel-card">
-        <h3>Tabela D.1 — Detenção T no Filtro Anaeróbio (dias) <span class="badge-norma">NBR 17076 / 13969</span></h3>
-        <table class="data-table">
-          <thead><tr><th>Faixa de Vazão</th><th class="num">&lt; 15 °C</th><th class="num">15–25 °C</th><th class="num">&gt; 25 °C</th></tr></thead>
-          <tbody>${tabDRows}</tbody>
-        </table>
-      </div>
-      <div class="panel-card">
-        <h3>Tabela N.1 — Conversão Percolação ➔ Taxa de Aplicação <span class="badge-norma">NBR 17076 / 13969</span></h3>
-        <table class="data-table">
-          <thead><tr><th class="num">Percolação (min/m)</th><th class="num">Taxa Máx. Aplicação</th></tr></thead>
-          <tbody>${tabNRows}</tbody>
-        </table>
-      </div>
-      <div class="panel-card">
-        <h3>Item 5.1.2 — Distâncias Horizontais e Verticais Mínimas <span class="badge-norma">NBR 17076:2024</span></h3>
-        <table class="data-table">
-          <thead><tr><th>Referência / Interferência</th><th>Mínimo</th><th>Item</th></tr></thead>
-          <tbody>${distRows}</tbody>
-        </table>
-      </div>
+    $('orcamentoUnidadesWrap').innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Unidade do Sistema</th>
+            <th class="num">Escavação</th>
+            <th class="num">Concreto</th>
+            <th class="num">Brita</th>
+            <th class="num">Impermeabilização</th>
+            <th class="num">Manta Geotêxtil</th>
+          </tr>
+        </thead>
+        <tbody>${uRows}</tbody>
+      </table>
     `;
+
+    atualizarTotaisOrcamento();
+  }
+
+  function exportarCSV() {
+    if (!ultimoResultado || !ultimoResultado.orcamento) return;
+    const sep = ';';
+    const escCsv = (s) => `"${String(s == null ? '' : s).replace(/"/g, '""')}"`;
+    const numBr = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+
+    const lines = [
+      ['Categoria', 'Material / Servico', 'Unidade', 'Quantidade', 'Preco Unitario (R$)', 'Subtotal (R$)', 'Observacao'].map(escCsv).join(sep)
+    ];
+
+    let totalGeral = 0;
+    for (const it of ultimoResultado.orcamento.itens) {
+      const pu = Math.max(0, Number(precosUnitarios[it.id]) || 0);
+      const sub = pu * it.quantidade;
+      totalGeral += sub;
+      lines.push([
+        escCsv(it.categoria),
+        escCsv(it.descricao),
+        escCsv(it.unidade),
+        numBr(it.quantidade),
+        numBr(pu),
+        numBr(sub),
+        escCsv(it.obs)
+      ].join(sep));
+    }
+    lines.push(['', escCsv('TOTAL GERAL ESTIMADO'), '', '', '', numBr(totalGeral), ''].join(sep));
+
+    const slug = (ultimoResultado.projeto.nome || 'SaneaBIM')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_|_$/g, '');
+    // UTF-8 BOM (\uFEFF) garante acentuação perfeita ao abrir direto no Excel em português
+    downloadFile('\uFEFF' + lines.join('\r\n'), `${slug || 'SaneaBIM'}_Quantitativos_Orcamento.csv`, 'text/csv;charset=utf-8');
   }
 
   // ---------------------------------------------------------------------------
@@ -503,6 +605,7 @@
     renderKPIs(ultimoResultado);
     renderAlertas(ultimoResultado);
     renderResumoCards(ultimoResultado);
+    renderOrcamento(ultimoResultado);
 
     // SVG 2D
     $('svgPlantaWrap').innerHTML = SVGDrawings.gerarPlantaSVG(ultimoResultado);
@@ -548,7 +651,6 @@
   function init() {
     viewer = new Viewer3D($('canvas3d'), $('overlay3d'));
     renderSetores();
-    renderTabelasNormativas();
 
     // Tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -620,10 +722,18 @@
       downloadFile(SVGDrawings.gerarDetalheTransversalSVG(ultimoResultado), 'ETE_Corte_Transversal_BB.svg', 'image/svg+xml');
     });
 
+    // Quantitativos & Orçamento
+    $('btnExportarCSV').addEventListener('click', exportarCSV);
+    $('btnZerarPrecos').addEventListener('click', () => {
+      precosUnitarios = {};
+      if (ultimoResultado) renderOrcamento(ultimoResultado);
+    });
+
     // Salvar / Carregar JSON
     $('btnSalvarJson').addEventListener('click', () => {
       const data = coletarParametros();
-      downloadFile(JSON.stringify(data, null, 2), 'projeto_ete.json', 'application/json');
+      data.precosUnitarios = { ...precosUnitarios };
+      downloadFile(JSON.stringify(data, null, 2), 'projeto_saneabim.json', 'application/json');
     });
     $('btnCarregarJson').addEventListener('click', () => $('inputJsonFile').click());
     $('inputJsonFile').addEventListener('change', (e) => {
@@ -655,6 +765,9 @@
           if (data.intervaloLimpezaAnos) $('intervaloLimpeza').value = data.intervaloLimpezaAnos;
           if (data.tipoDisposicao) $('tipoDisposicao').value = data.tipoDisposicao;
           if (data.taxaPercolacaoMinM) $('taxaPercolacao').value = data.taxaPercolacaoMinM;
+          if (data.precosUnitarios && typeof data.precosUnitarios === 'object') {
+            precosUnitarios = { ...data.precosUnitarios };
+          }
           renderSetores();
           recalcular(true);
         } catch (err) {

@@ -336,10 +336,10 @@
       <!-- Navegação em Abas -->
       <nav class="tabs-nav">
         <button type="button" class="tab-btn active" data-tab="tab-3d">🧊 Modelo BIM 3D</button>
-        <button type="button" class="tab-btn" data-tab="tab-resumo">📊 Dimensionamento &amp; Quantitativos</button>
+        <button type="button" class="tab-btn" data-tab="tab-resumo">📊 Dimensionamento</button>
+        <button type="button" class="tab-btn" data-tab="tab-orcamento">📋 Quantitativos &amp; Orçamento</button>
         <button type="button" class="tab-btn" data-tab="tab-2d">📐 Plantas e Cortes 2D (SVG)</button>
         <button type="button" class="tab-btn" data-tab="tab-memorial">📄 Memorial de Cálculo (PDF)</button>
-        <button type="button" class="tab-btn" data-tab="tab-normas">📖 Tabelas Normativas ABNT</button>
       </nav>
 
       <!-- ABA 1: VISUALIZADOR 3D WEBGL -->
@@ -404,6 +404,28 @@
         <div class="cards-grid" id="resumoCards"></div>
       </section>
 
+      <!-- ABA 3: QUANTITATIVOS E ORÇAMENTO -->
+      <section class="tab-pane" id="tab-orcamento">
+        <div class="orc-toolbar">
+          <div class="orc-total-box">
+            <span>Total Estimado da Obra (com preços preenchidos)</span>
+            <strong id="orcTotalGeral">R$ 0,00</strong>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-outline btn-sm" id="btnZerarPrecos">🧹 Limpar Preços</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnExportarCSV">📥 Exportar Planilha (.csv / Excel)</button>
+          </div>
+        </div>
+        <div class="panel-card full" style="margin-bottom:14px;">
+          <h3>📋 Lista Consolidada de Materiais e Serviços <span class="badge-norma">Base BIM / Orçamento</span></h3>
+          <div id="orcamentoTabelaWrap"></div>
+        </div>
+        <div class="panel-card full">
+          <h3>🧱 Resumo de Quantitativos por Unidade</h3>
+          <div id="orcamentoUnidadesWrap"></div>
+        </div>
+      </section>
+
       <!-- ABA 3: DESENHOS 2D VETORIAIS SVG -->
       <section class="tab-pane" id="tab-2d">
         <div class="svg-card">
@@ -435,11 +457,6 @@
           <button type="button" class="btn btn-primary" id="btnPrintMemorial2">🖨️ Imprimir / Salvar como PDF (A4)</button>
         </div>
         <div id="memorialContainer"></div>
-      </section>
-
-      <!-- ABA 5: TABELAS NORMATIVAS -->
-      <section class="tab-pane" id="tab-normas">
-        <div class="cards-grid" id="normasContainer"></div>
       </section>
     </main>
   </div>

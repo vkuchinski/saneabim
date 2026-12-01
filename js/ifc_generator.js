@@ -381,6 +381,31 @@
   // CONSTRUTORES DE UNIDADES IFC4 (USANDO COORDENADAS DO LAYOUT 3D UNIFICADO)
   // ---------------------------------------------------------------------------
 
+  function attachPipeMeta(b, segRef, meta) {
+    const props = [
+      { name: 'Funcao', value: meta.funcao || 'Tubulacao ETE', type: 'text' },
+      { name: 'DiametroNominal_mm', value: meta.dnMm, type: 'int' },
+      { name: 'Comprimento_m', value: meta.comprimentoM, type: 'length' },
+      { name: 'Material', value: meta.material || 'PVC Esgoto Serie R', type: 'text' }
+    ];
+    if (meta.declividadePct !== undefined) {
+      props.push({ name: 'Declividade_pct', value: meta.declividadePct, type: 'real' });
+    }
+    if (meta.cotaRefM !== undefined) {
+      props.push({ name: 'CotaReferencia_m', value: meta.cotaRefM, type: 'length' });
+    }
+    if (meta.imersaoM !== undefined) {
+      props.push({ name: 'ProfundidadeImersa_m', value: meta.imersaoM, type: 'length' });
+    }
+    if (meta.observacao) {
+      props.push({ name: 'Observacao', value: meta.observacao, type: 'text' });
+    }
+    b.attachPropertySet(segRef, 'Pset_TubulacaoETE', props);
+    b.attachQuantities(segRef, 'Qto_TubulacaoETE', [
+      { name: 'Length', value: meta.comprimentoM, type: 'length' }
+    ]);
+  }
+
   function buildCaixaGorduraIFC(b, u) {
     const cg = u.dados;
     const pl = b.createPlacement(b.storeyPlacement, u.cx, u.cy, 0);
@@ -400,11 +425,20 @@
         [b.makeCylinderSolid(0, 0, u.zTopo - cg.espTampaM, rExt, cg.espTampaM, 'tampa')], 'tampa', 'ROOF'));
       // Septo / Tê de saída submerso
       const rPipe = cg.dnSaidaMm / 2000;
-      children.push(b.createSubElement('IFCPIPESEGMENT', 'Te de Saida Submerso CG', 'Retencao de gordura', subPl,
+      const compTeCG = (0.06 + cg.alturaSubmersaSeptoM) + (rExt + 0.05 - (rInt - 0.08));
+      const teCG = b.createSubElement('IFCPIPESEGMENT', 'Te de Saida Submerso CG', `DN ${cg.dnSaidaMm} mm — Retencao de gordura`, subPl,
         [
           b.makePipeSolid(rInt - 0.08, 0, u.zSaidaInvert + 0.06, rInt - 0.08, 0, u.zSaidaInvert - cg.alturaSubmersaSeptoM, rPipe, 'tubo'),
           b.makePipeSolid(rInt - 0.08, 0, u.zSaidaInvert + rPipe, rExt + 0.05, 0, u.zSaidaInvert + rPipe, rPipe, 'tubo')
-        ], 'tubo', 'RIGIDSEGMENT'));
+        ], 'tubo', 'RIGIDSEGMENT');
+      attachPipeMeta(b, teCG, {
+        funcao: 'Te de Saida Submerso (Caixa de Gordura)',
+        dnMm: cg.dnSaidaMm,
+        comprimentoM: compTeCG,
+        cotaRefM: u.zSaidaInvert,
+        imersaoM: cg.alturaSubmersaSeptoM
+      });
+      children.push(teCG);
       // Volume líquido / gordura retida
       const hLiq = Math.max(0.05, u.zNA - u.zFundoInt);
       children.push(b.createSubElement('IFCBUILDINGELEMENTPROXY', 'Volume Retencao Gordura', 'Camada liquida e gordura', subPl,
@@ -506,26 +540,55 @@
     // Dispositivo de Entrada (Tê Sanitário)
     const xTeIn = -u.lenInt / 2 + 0.22;
     const zInAxis = u.zEntradaInvert + rPipeIn;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Dispositivo Entrada TS (Te)', `DN ${tub.dnEntradaMm} mm`, subPl,
+    const zInBot = u.zSaidaInvert - ts.imersaoEntradaM;
+    const compTeIn = Math.abs(xTeIn - (-u.lenExt / 2 - 0.05)) + Math.abs((zInAxis + 0.12) - zInBot);
+    const teIn = b.createSubElement('IFCPIPESEGMENT', 'Dispositivo Entrada TS (Te)', `DN ${tub.dnEntradaMm} mm`, subPl,
       [
         b.makePipeSolid(-u.lenExt / 2 - 0.05, 0, zInAxis, xTeIn, 0, zInAxis, rPipeIn, 'tubo'),
-        b.makePipeSolid(xTeIn, 0, zInAxis + 0.12, xTeIn, 0, u.zSaidaInvert - ts.imersaoEntradaM, rPipeIn, 'tubo')
-      ], 'tubo', 'RIGIDSEGMENT'));
+        b.makePipeSolid(xTeIn, 0, zInAxis + 0.12, xTeIn, 0, zInBot, rPipeIn, 'tubo')
+      ], 'tubo', 'RIGIDSEGMENT');
+    attachPipeMeta(b, teIn, {
+      funcao: 'Dispositivo Interno de Entrada (Te Sanitario)',
+      dnMm: tub.dnEntradaMm || 100,
+      comprimentoM: compTeIn,
+      cotaRefM: u.zEntradaInvert,
+      imersaoM: ts.imersaoEntradaM
+    });
+    children.push(teIn);
 
     // Dispositivo de Saída (Tê Sanitário, imerso 1/3 hu)
     const xTeOut = u.lenInt / 2 - 0.22;
     const zOutAxis = u.zSaidaInvert + rPipeOut;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Dispositivo Saida TS (Te)', `DN ${tub.dnTanqueFiltroMm} mm`, subPl,
+    const zOutBot = u.zSaidaInvert - ts.imersaoSaidaM;
+    const compTeOut = Math.abs((u.lenExt / 2 + 0.05) - xTeOut) + Math.abs((zInAxis + 0.12) - zOutBot);
+    const teOut = b.createSubElement('IFCPIPESEGMENT', 'Dispositivo Saida TS (Te)', `DN ${tub.dnTanqueFiltroMm} mm`, subPl,
       [
         b.makePipeSolid(xTeOut, 0, zOutAxis, u.lenExt / 2 + 0.05, 0, zOutAxis, rPipeOut, 'tubo'),
-        b.makePipeSolid(xTeOut, 0, zInAxis + 0.12, xTeOut, 0, u.zSaidaInvert - ts.imersaoSaidaM, rPipeOut, 'tubo')
-      ], 'tubo', 'RIGIDSEGMENT'));
+        b.makePipeSolid(xTeOut, 0, zInAxis + 0.12, xTeOut, 0, zOutBot, rPipeOut, 'tubo')
+      ], 'tubo', 'RIGIDSEGMENT');
+    attachPipeMeta(b, teOut, {
+      funcao: 'Dispositivo Interno de Saida (Te Sanitario 1/3 hu)',
+      dnMm: tub.dnTanqueFiltroMm || 100,
+      comprimentoM: compTeOut,
+      cotaRefM: u.zSaidaInvert,
+      imersaoM: ts.imersaoSaidaM
+    });
+    children.push(teOut);
 
-    // Tubo-guia de limpeza de lodo (NBR 17076 A.5: Ø 150 mm prolongado até 2/3 hu)
+    // Tubo-guia de limpeza de lodo (Ø 150 mm prolongado até 2/3 hu)
     if (ts.possuiTuboGuiaLodo) {
       const zGuiaFundo = u.zNA - ts.profundidadeTuboGuiaM;
-      children.push(b.createSubElement('IFCPIPESEGMENT', 'Tubo-Guia Retirada de Lodo (DN 150)', 'NBR 17076 A.5 — ate 2/3 hu', subPl,
-        [b.makePipeSolid(0, 0, u.zTopo + 0.05, 0, 0, zGuiaFundo, 0.075, 'tubo_guia')], 'tubo_guia', 'RIGIDSEGMENT'));
+      const compGuia = Math.abs((u.zTopo + 0.05) - zGuiaFundo);
+      const tuboGuia = b.createSubElement('IFCPIPESEGMENT', 'Tubo-Guia Retirada de Lodo (DN 150)', 'Prolongado ate 2/3 hu', subPl,
+        [b.makePipeSolid(0, 0, u.zTopo + 0.05, 0, 0, zGuiaFundo, 0.075, 'tubo_guia')], 'tubo_guia', 'RIGIDSEGMENT');
+      attachPipeMeta(b, tuboGuia, {
+        funcao: 'Tubo-Guia de Limpeza / Retirada de Lodo',
+        dnMm: 150,
+        comprimentoM: compGuia,
+        cotaRefM: zGuiaFundo,
+        imersaoM: ts.profundidadeTuboGuiaM
+      });
+      children.push(tuboGuia);
     }
 
     b.aggregateChildren(parent, children, 'Componentes_TanqueSeptico');
@@ -600,16 +663,43 @@
       [b.makeCylinderSolid(0, 0, u.zTopo, 0.30, 0.12, 'tampa')], 'tampa', 'ROOFING'));
 
     const zInAxis = u.zEntradaInvert + rPipeIn;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Tubo Guia Descendente FA', 'Distribuicao no fundo falso (0.30m do fundo)', subPl,
-      [
-        b.makePipeSolid(-u.lenExt / 2 - 0.05, 0, zInAxis, 0, 0, zInAxis, rPipeIn, 'tubo'),
-        b.makePipeSolid(0, 0, u.zTopo + 0.05, 0, 0, u.zFundoInt + 0.30, Math.max(rPipeIn, 0.075), 'tubo_guia')
-      ], 'tubo', 'RIGIDSEGMENT'));
+    const compEntFA = Math.abs(0 - (-u.lenExt / 2 - 0.05));
+    const tuboEntFA = b.createSubElement('IFCPIPESEGMENT', 'Tubo Entrada Horizontal FA', `DN ${tub.dnTanqueFiltroMm} mm`, subPl,
+      [b.makePipeSolid(-u.lenExt / 2 - 0.05, 0, zInAxis, 0, 0, zInAxis, rPipeIn, 'tubo')], 'tubo', 'RIGIDSEGMENT');
+    attachPipeMeta(b, tuboEntFA, {
+      funcao: 'Entrada Horizontal no Filtro Anaerobio',
+      dnMm: tub.dnTanqueFiltroMm || 100,
+      comprimentoM: compEntFA,
+      cotaRefM: u.zEntradaInvert
+    });
+    children.push(tuboEntFA);
+
+    const dnGuiaFA = Math.max(tub.dnTanqueFiltroMm || 100, 150);
+    const zBotGuiaFA = u.zFundoInt + 0.30;
+    const compGuiaFA = Math.abs((u.zTopo + 0.05) - zBotGuiaFA);
+    const tuboGuiaFA = b.createSubElement('IFCPIPESEGMENT', 'Tubo Guia Descendente FA', 'Distribuicao no fundo falso (0.30m do fundo)', subPl,
+      [b.makePipeSolid(0, 0, u.zTopo + 0.05, 0, 0, zBotGuiaFA, dnGuiaFA / 2000, 'tubo_guia')], 'tubo_guia', 'RIGIDSEGMENT');
+    attachPipeMeta(b, tuboGuiaFA, {
+      funcao: 'Tubo-Guia Descendente de Distribuicao e Drenagem',
+      dnMm: dnGuiaFA,
+      comprimentoM: compGuiaFA,
+      cotaRefM: zBotGuiaFA,
+      observacao: 'Distancia de 0.30 m do fundo plano'
+    });
+    children.push(tuboGuiaFA);
 
     // Tubo / Calha coletora de saída
     const zOutAxis = u.zSaidaInvert + rPipeOut;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Saida Efluente Tratado FA', `DN ${tub.dnFiltroDisposicaoMm} mm`, subPl,
-      [b.makePipeSolid(u.lenInt / 2 - 0.18, 0, zOutAxis, u.lenExt / 2 + 0.05, 0, zOutAxis, rPipeOut, 'tubo')], 'tubo', 'RIGIDSEGMENT'));
+    const compOutFA = Math.abs((u.lenExt / 2 + 0.05) - (u.lenInt / 2 - 0.18));
+    const tuboOutFA = b.createSubElement('IFCPIPESEGMENT', 'Saida Efluente Tratado FA', `DN ${tub.dnFiltroDisposicaoMm} mm`, subPl,
+      [b.makePipeSolid(u.lenInt / 2 - 0.18, 0, zOutAxis, u.lenExt / 2 + 0.05, 0, zOutAxis, rPipeOut, 'tubo')], 'tubo', 'RIGIDSEGMENT');
+    attachPipeMeta(b, tuboOutFA, {
+      funcao: 'Saida de Efluente Tratado (Filtro Anaerobio)',
+      dnMm: tub.dnFiltroDisposicaoMm || 100,
+      comprimentoM: compOutFA,
+      cotaRefM: u.zSaidaInvert
+    });
+    children.push(tuboOutFA);
 
     b.aggregateChildren(parent, children, 'Componentes_FiltroAnaerobio');
     b.attachPropertySet(parent, 'Pset_DimensionamentoETE', [
@@ -719,29 +809,60 @@
       [b.makeBoxSolid(0, 0, u.zFundoInt, L, W, df.profundidadeBritaM, 'brita')], 'brita'));
 
     // 2. Manta Geotêxtil (topo da brita)
-    children.push(b.createSubElement('IFCCOVERING', 'Manta Geotextil Separadora', 'Cota -0.30m — NBR 17076 L.4 c', subPl,
+    children.push(b.createSubElement('IFCCOVERING', 'Manta Geotextil Separadora', `Cota ${u.zManta.toFixed(2)}m`, subPl,
       [b.makeBoxSolid(0, 0, u.zManta, L, W, 0.015, 'geotextil')], 'geotextil', 'MEMBRANE'));
 
-    // 3. Reaterro Superior de Solo (0.30m)
+    // 3. Reaterro Superior de Solo
     children.push(b.createSubElement('IFCBUILDINGELEMENTPROXY', 'Reaterro Superior de Solo', `Espessura = ${df.alturaReaterroM} m`, subPl,
       [b.makeBoxSolid(0, 0, u.zManta + 0.015, L, W, df.alturaReaterroM - 0.015, 'solo')], 'solo'));
 
     // 4. Tubo Perfurado Distribuidor (DN 100 — declividade gravidade 1:400)
     const zEnd = u.zTuboCenterEnd !== undefined ? u.zTuboCenterEnd : u.zTuboCenter;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Tubo Perfurado de Distribuicao', `DN ${tub.dnFiltroDisposicaoMm} mm — Orificios 10 mm`, subPl,
-      [b.makePipeSolid(-L / 2, 0, u.zTuboCenter, L / 2 - 0.15, 0, zEnd, rPipe, 'tubo')], 'tubo', 'RIGIDSEGMENT'));
+    const compDist = Math.hypot(L - 0.15, zEnd - u.zTuboCenter);
+    const tuboDist = b.createSubElement('IFCPIPESEGMENT', 'Tubo Perfurado de Distribuicao', `DN ${tub.dnFiltroDisposicaoMm} mm — Orificios 10 mm`, subPl,
+      [b.makePipeSolid(-L / 2, 0, u.zTuboCenter, L / 2 - 0.15, 0, zEnd, rPipe, 'tubo')], 'tubo', 'RIGIDSEGMENT');
+    attachPipeMeta(b, tuboDist, {
+      funcao: 'Tubo Perfurado de Distribuicao em Vala de Infiltracao',
+      dnMm: tub.dnFiltroDisposicaoMm || 100,
+      comprimentoM: compDist,
+      declividadePct: 0.25,
+      cotaRefM: u.zTuboInvert !== undefined ? u.zTuboInvert : u.zTuboCenter - rPipe,
+      observacao: 'Orificios laterais D=10mm uniformemente espacados'
+    });
+    children.push(tuboDist);
 
-    // 5. Duas Chaminés de Ventilação com Chapim (+0,30 m acima do TN)
+    // 5. Duas Chaminés de Ventilação individuais com Chapim (+0,30 m acima do TN)
     const xV1 = -L / 2 + Math.min(1.0, L * 0.2);
     const xV2 = L / 2 - Math.min(1.0, L * 0.2);
     const zTopoVent = 0.30;
-    children.push(b.createSubElement('IFCPIPESEGMENT', 'Chamines de Ventilacao V1 e V2', 'Tubo exaustao +0.30m acima TN com tela anti-inseto', subPl,
+
+    const vent1 = b.createSubElement('IFCPIPESEGMENT', 'Chamine de Ventilacao V1', 'Tubo exaustao inicio da vala (+0.30m TN)', subPl,
       [
         b.makePipeSolid(xV1, 0, u.zTuboCenter, xV1, 0, zTopoVent, rPipe, 'tubo_guia'),
-        b.makeCylinderSolid(xV1, 0, zTopoVent, 0.11, 0.06, 'tampa'),
+        b.makeCylinderSolid(xV1, 0, zTopoVent, 0.11, 0.06, 'tampa')
+      ], 'tubo_guia', 'RIGIDSEGMENT');
+    attachPipeMeta(b, vent1, {
+      funcao: 'Chamine de Ventilacao / Exaustao (Inicio da Vala)',
+      dnMm: tub.dnFiltroDisposicaoMm || 100,
+      comprimentoM: Math.abs(zTopoVent - u.zTuboCenter),
+      cotaRefM: zTopoVent,
+      observacao: 'Chapim +0.30m acima TN com tela anti-inseto'
+    });
+    children.push(vent1);
+
+    const vent2 = b.createSubElement('IFCPIPESEGMENT', 'Chamine de Ventilacao V2', 'Tubo exaustao fim da vala (+0.30m TN)', subPl,
+      [
         b.makePipeSolid(xV2, 0, zEnd, xV2, 0, zTopoVent, rPipe, 'tubo_guia'),
         b.makeCylinderSolid(xV2, 0, zTopoVent, 0.11, 0.06, 'tampa')
-      ], 'tubo_guia', 'RIGIDSEGMENT'));
+      ], 'tubo_guia', 'RIGIDSEGMENT');
+    attachPipeMeta(b, vent2, {
+      funcao: 'Chamine de Ventilacao / Exaustao (Fim da Vala)',
+      dnMm: tub.dnFiltroDisposicaoMm || 100,
+      comprimentoM: Math.abs(zTopoVent - zEnd),
+      cotaRefM: zTopoVent,
+      observacao: 'Chapim +0.30m acima TN com tela anti-inseto'
+    });
+    children.push(vent2);
 
     b.aggregateChildren(parent, children, 'Componentes_ValaInfiltracao');
     b.attachPropertySet(parent, 'Pset_DimensionamentoETE', [
@@ -809,11 +930,13 @@
         const solid = b.makePipeSolid(p.x1, p.y1, p.z1 + r, p.x2, p.y2, p.z2 + r, r, 'tubo');
         if (solid) {
           const seg = b.createSubElement('IFCPIPESEGMENT', p.nome, `DN ${p.dnMm} mm`, subPl, [solid], 'tubo', 'RIGIDSEGMENT');
-          b.attachPropertySet(seg, 'Pset_TubulacaoETE', [
-            { name: 'DiametroNominal_mm', value: p.dnMm, type: 'int' },
-            { name: 'Declividade_pct', value: resultado.tubulacoes.declividadePct, type: 'real' },
-            { name: 'Comprimento_m', value: Math.hypot(p.x2 - p.x1, p.y2 - p.y1, p.z2 - p.z1), type: 'length' }
-          ]);
+          attachPipeMeta(b, seg, {
+            funcao: p.nome,
+            dnMm: p.dnMm,
+            comprimentoM: Math.hypot(p.x2 - p.x1, p.y2 - p.y1, p.z2 - p.z1),
+            declividadePct: resultado.tubulacoes.declividadePct,
+            cotaRefM: p.z1
+          });
           pipeChildren.push(seg);
         }
       }

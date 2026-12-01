@@ -943,6 +943,233 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 7. LISTA DETALHADA DE MATERIAIS E QUANTITATIVOS PARA ORÇAMENTO
+  // ---------------------------------------------------------------------------
+  function gerarListaMateriais(res) {
+    const porUnidade = [];
+    const itens = [];
+    const tubosPorDN = {}; // dnMm -> metros lineares (tubos lisos externos + internos)
+    let tuboPerfuradoM = 0;
+    let dnTuboPerfurado = res.tubulacoes.dnFiltroDisposicaoMm || 100;
+    let qtdTes = 0;
+    let qtdCapsLimpeza = 0;
+    let qtdChapinsVent = 0;
+    let qtdTampoes60 = 0;
+    let qtdTampasCaixas = 0;
+    let areaImpermTotal = 0;
+    let volReaterroTotal = 0;
+    let volBrita45 = 0;
+    let volBrita3 = 0;
+    let volCamadaArenosa = 0;
+    let areaFundoFalso = 0;
+
+    function addTubo(dn, compM) {
+      if (!compM || compM <= 0) return;
+      const k = Number(dn) || 100;
+      tubosPorDN[k] = (tubosPorDN[k] || 0) + compM;
+    }
+
+    // 1. Tubulações externas de interconexão
+    for (const p of res.layout3D.tubulacoes) {
+      const len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1, p.z2 - p.z1);
+      addTubo(p.dnMm, len);
+    }
+
+    // 2. Percorrer unidades do layout3D para materiais internos e por unidade
+    const aggPorTipo = new Map();
+    function regUnidade(chave, nome, esc, conc, brita, imp, geo) {
+      if (!aggPorTipo.has(chave)) {
+        aggPorTipo.set(chave, { unidade: nome, escavacaoM3: 0, concretoM3: 0, britaM3: 0, impermeabM2: 0, geotextilM2: 0 });
+      }
+      const r = aggPorTipo.get(chave);
+      r.escavacaoM3 = r2(r.escavacaoM3 + esc);
+      r.concretoM3 = r2(r.concretoM3 + conc);
+      r.britaM3 = r2(r.britaM3 + brita);
+      r.impermeabM2 = r2(r.impermeabM2 + imp);
+      r.geotextilM2 = r2(r.geotextilM2 + geo);
+    }
+
+    if (res.caixaGordura) {
+      const cg = res.caixaGordura;
+      const imp = cg.forma === 'Cilíndrica'
+        ? Math.PI * cg.diametroM * cg.alturaTotalM + Math.PI * Math.pow(cg.diametroM / 2, 2)
+        : 2 * (cg.comprimentoM + cg.larguraM) * cg.alturaTotalM + cg.comprimentoM * cg.larguraM;
+      areaImpermTotal += imp;
+      qtdTampasCaixas += 1;
+      volReaterroTotal += cg.quantitativos.volEscavacaoM3 * 0.20;
+      if (cg.forma === 'Cilíndrica') {
+        addTubo(cg.dnSaidaMm, 0.35 + cg.alturaSubmersaSeptoM);
+        qtdTes += 1;
+      }
+      regUnidade('CG', cg.nome, cg.quantitativos.volEscavacaoM3, cg.quantitativos.volConcretoM3, 0, imp, 0);
+    }
+
+    if (res.tanqueSeptico) {
+      const ts = res.tanqueSeptico;
+      const nP = ts.numTanquesParalelo;
+      const impUnit = ts.geometriaTipo === 'Cilíndrico'
+        ? Math.PI * ts.diametroM * ts.alturaTotalInternaM + Math.PI * Math.pow(ts.diametroM / 2, 2)
+        : 2 * (ts.comprimentoM + ts.larguraM) * ts.alturaTotalInternaM + ts.comprimentoM * ts.larguraM;
+      const imp = impUnit * nP;
+      areaImpermTotal += imp;
+      qtdTampoes60 += (ts.geometriaTipo === 'Cilíndrico' ? 1 : 2) * nP;
+      volReaterroTotal += ts.quantitativos.volEscavacaoM3 * 0.18;
+
+      // Tubulações internas TS (tê entrada, tê saída, tubo-guia lodo)
+      addTubo(res.tubulacoes.dnEntradaMm, (0.45 + ts.imersaoEntradaM + 0.15) * nP);
+      addTubo(res.tubulacoes.dnTanqueFiltroMm, (0.45 + ts.imersaoSaidaM + 0.15) * nP);
+      qtdTes += 2 * nP;
+      if (ts.possuiTuboGuiaLodo) {
+        addTubo(150, (ts.folgaArM + ts.espLajeTopoM + ts.profundidadeTuboGuiaM + 0.10) * nP);
+        qtdCapsLimpeza += nP;
+      }
+      regUnidade('TS', nP > 1 ? `Tanque Séptico (${nP}×)` : 'Tanque Séptico', ts.quantitativos.volEscavacaoM3, ts.quantitativos.volConcretoM3, 0, imp, 0);
+    }
+
+    if (res.filtroAnaerobio) {
+      const fa = res.filtroAnaerobio;
+      const imp = fa.geometriaTipo === 'Cilíndrico'
+        ? Math.PI * fa.diametroM * fa.alturaTotalInternaM + Math.PI * Math.pow(fa.diametroM / 2, 2)
+        : 2 * (fa.comprimentoM + fa.larguraM) * fa.alturaTotalInternaM + fa.comprimentoM * fa.larguraM;
+      areaImpermTotal += imp;
+      areaFundoFalso += fa.areaRealM2;
+      volBrita45 += fa.quantitativos.volBritaM3;
+      qtdTampoes60 += 1;
+      volReaterroTotal += fa.quantitativos.volEscavacaoM3 * 0.18;
+
+      const lFA = fa.comprimentoM || fa.diametroM;
+      addTubo(res.tubulacoes.dnTanqueFiltroMm, lFA / 2 + 0.25);
+      addTubo(Math.max(res.tubulacoes.dnTanqueFiltroMm, 150), (fa.alturaTotalInternaM - 0.15) * fa.numDescidasDistribuicao);
+      addTubo(res.tubulacoes.dnFiltroDisposicaoMm, 0.40);
+      qtdTes += fa.numDescidasDistribuicao;
+      qtdCapsLimpeza += fa.numDescidasDistribuicao;
+      regUnidade('FA', 'Filtro Anaeróbio', fa.quantitativos.volEscavacaoM3, fa.quantitativos.volConcretoM3, fa.quantitativos.volBritaM3, imp, 0);
+    }
+
+    if (res.caixaInspecao) {
+      const ci = res.caixaInspecao;
+      const imp = 2 * (ci.comprimentoM + ci.larguraM) * ci.profundidadeM + ci.comprimentoM * ci.larguraM;
+      areaImpermTotal += imp;
+      qtdTampasCaixas += 1;
+      volReaterroTotal += ci.quantitativos.volEscavacaoM3 * 0.20;
+      regUnidade('CI', ci.nome, ci.quantitativos.volEscavacaoM3, ci.quantitativos.volConcretoM3, 0, imp, 0);
+    }
+
+    if (res.disposicaoFinal) {
+      const df = res.disposicaoFinal;
+      if (df.tipo === 'Sumidouro') {
+        volBrita3 += df.quantitativos.volBritaM3;
+        qtdTampoes60 += df.quantidadeSumidouros;
+        if (df.regiaoArenosa) {
+          const rExt = df.diametroSumidouroM / 2 + df.espParedeM;
+          const rEnv = rExt + 0.50;
+          volCamadaArenosa += Math.PI * (rEnv * rEnv - rExt * rExt) * df.profundidadeTotalSumidouroM * df.quantidadeSumidouros;
+        } else {
+          volReaterroTotal += df.quantitativos.volEscavacaoM3 * 0.15;
+        }
+        regUnidade('DF', `${df.quantidadeSumidouros}× Sumidouro`, df.quantitativos.volEscavacaoM3, df.quantitativos.volConcretoM3, df.quantitativos.volBritaM3, 0, df.quantitativos.areaGeotextilM2);
+      } else {
+        volBrita3 += df.quantitativos.volBritaM3;
+        volReaterroTotal += df.larguraValaM * df.alturaReaterroM * df.comprimentoTotalInstaladoM;
+        tuboPerfuradoM += df.comprimentoTotalInstaladoM;
+        // 2 chaminés de ventilação por vala (do tubo até +0,30 m acima do TN)
+        const hVent = df.alturaReaterroM + 0.15 + 0.30;
+        addTubo(dnTuboPerfurado, 2 * df.quantidadeValas * hVent);
+        qtdTes += 2 * df.quantidadeValas;
+        qtdChapinsVent += 2 * df.quantidadeValas;
+        regUnidade('DF', `${df.quantidadeValas}× Valas de Infiltração`, df.quantitativos.volEscavacaoM3, 0, df.quantitativos.volBritaM3, 0, df.quantitativos.areaGeotextilM2);
+      }
+    }
+
+    for (const v of aggPorTipo.values()) porUnidade.push(v);
+
+    // Montar tabela estruturada de itens de orçamento
+    const volEscav = res.quantitativosTotais.volEscavacaoM3;
+    const volReat = r2(Math.min(volEscav, volReaterroTotal));
+    const volBotaFora = r2(Math.max(0, volEscav - volReat));
+
+    // Categoria 1: Movimento de Terra
+    if (volEscav > 0) {
+      itens.push({ id: 'escavacao', categoria: '1. Movimento de Terra', descricao: 'Escavação de cavas e valas (solo comum)', unidade: 'm³', quantidade: volEscav, obs: 'Inclui folga lateral construtiva' });
+    }
+    if (volReat > 0) {
+      itens.push({ id: 'reaterro', categoria: '1. Movimento de Terra', descricao: 'Reaterro de solo sobre valas e entorno das unidades', unidade: 'm³', quantidade: volReat, obs: 'Sem compactação mecânica sobre valas/sumidouros' });
+    }
+    if (volBotaFora > 0) {
+      itens.push({ id: 'bota_fora', categoria: '1. Movimento de Terra', descricao: 'Remoção / bota-fora de solo excedente', unidade: 'm³', quantidade: volBotaFora, obs: 'Volume geométrico (sem fator de empolamento)' });
+    }
+
+    // Categoria 2: Estruturas, Concreto e Impermeabilização
+    if (res.quantitativosTotais.volConcretoM3 > 0) {
+      itens.push({ id: 'concreto', categoria: '2. Estruturas e Impermeabilização', descricao: 'Concreto armado / anéis pré-moldados (paredes, lajes e septos)', unidade: 'm³', quantidade: res.quantitativosTotais.volConcretoM3, obs: 'fck ≥ 25 MPa, estanque (aditivo impermeabilizante)' });
+    }
+    if (areaImpermTotal > 0) {
+      itens.push({ id: 'impermeab', categoria: '2. Estruturas e Impermeabilização', descricao: 'Impermeabilização interna de tanques e caixas', unidade: 'm²', quantidade: r2(areaImpermTotal), obs: 'Argamassa polimérica / cristalizante (paredes + fundo)' });
+    }
+    if (areaFundoFalso > 0) {
+      itens.push({ id: 'fundo_falso', categoria: '2. Estruturas e Impermeabilização', descricao: 'Laje perfurada de fundo falso (Filtro Anaeróbio)', unidade: 'm²', quantidade: r2(areaFundoFalso), obs: 'Furos Ø 2,5 cm (≥ 5% da área)' });
+    }
+    if (qtdTampoes60 > 0) {
+      itens.push({ id: 'tampao_60', categoria: '2. Estruturas e Impermeabilização', descricao: 'Tampão hermético de inspeção Ø 0,60 m', unidade: 'un', quantidade: qtdTampoes60, obs: 'Ferro fundido ou concreto armado com vedação' });
+    }
+    if (qtdTampasCaixas > 0) {
+      itens.push({ id: 'tampa_caixa', categoria: '2. Estruturas e Impermeabilização', descricao: 'Tampa hermética removível (Caixa de Gordura / C.I.)', unidade: 'un', quantidade: qtdTampasCaixas, obs: 'Fácil abertura ao nível do piso/terreno' });
+    }
+
+    // Categoria 3: Meios Filtrantes, Drenagem e Geossintéticos
+    if (volBrita45 > 0) {
+      itens.push({ id: 'brita_45', categoria: '3. Meios Filtrantes e Drenagem', descricao: 'Brita nº 4 ou nº 5 lavada (Meio filtrante FA)', unidade: 'm³', quantidade: r2(volBrita45), obs: 'Granulometria uniforme 5,0 a 7,5 cm, isenta de finos' });
+    }
+    if (volBrita3 > 0) {
+      itens.push({ id: 'brita_3', categoria: '3. Meios Filtrantes e Drenagem', descricao: 'Brita nº 3 lavada (Valas de infiltração / fundo Sumidouro)', unidade: 'm³', quantidade: r2(volBrita3), obs: 'Material limpo para percolação' });
+    }
+    if (res.quantitativosTotais.areaGeotextilM2 > 0) {
+      const geoComPerda = r2(res.quantitativosTotais.areaGeotextilM2 * 1.10);
+      itens.push({ id: 'geotextil', categoria: '3. Meios Filtrantes e Drenagem', descricao: 'Manta geotêxtil não-tecida (tipo Bidim)', unidade: 'm²', quantidade: geoComPerda, obs: `Área líquida ${res.quantitativosTotais.areaGeotextilM2.toFixed(2)} m² + 10% transpasse` });
+    }
+    if (volCamadaArenosa > 0) {
+      itens.push({ id: 'solo_filtrante', categoria: '3. Meios Filtrantes e Drenagem', descricao: 'Solo selecionado p/ camada filtrante envolvente (0,50 m)', unidade: 'm³', quantidade: r2(volCamadaArenosa), obs: 'Mitigação em região arenosa (K < 500 min/m)' });
+    }
+
+    // Categoria 4: Tubulações e Conexões PVC
+    for (const dn of Object.keys(tubosPorDN).map(Number).sort((a, b) => a - b)) {
+      const comp = r2(tubosPorDN[dn] * 1.05); // +5% perda/cortes
+      const barras = Math.ceil(comp / 6.0);
+      itens.push({
+        id: `tubo_dn${dn}`,
+        categoria: '4. Tubulações e Conexões PVC',
+        descricao: `Tubo PVC Esgoto Série R — DN ${dn} mm`,
+        unidade: 'm',
+        quantidade: comp,
+        obs: `Interno + externo (+5% cortes) ≈ ${barras} barra(s) de 6 m`
+      });
+    }
+    if (tuboPerfuradoM > 0) {
+      const compPerf = r2(tuboPerfuradoM);
+      const barrasPerf = Math.ceil(compPerf / 6.0);
+      itens.push({
+        id: `tubo_perf_dn${dnTuboPerfurado}`,
+        categoria: '4. Tubulações e Conexões PVC',
+        descricao: `Tubo PVC Perfurado p/ Drenagem — DN ${dnTuboPerfurado} mm`,
+        unidade: 'm',
+        quantidade: compPerf,
+        obs: `Orifícios Ø 10 mm ≈ ${barrasPerf} barra(s) de 6 m`
+      });
+    }
+    if (qtdTes > 0) {
+      itens.push({ id: 'te_sanitario', categoria: '4. Tubulações e Conexões PVC', descricao: 'Tê sanitário PVC Série R (entradas, saídas e ventilações)', unidade: 'un', quantidade: qtdTes, obs: 'Compatível com os DNs adotados' });
+    }
+    if (qtdCapsLimpeza > 0) {
+      itens.push({ id: 'cap_limpeza', categoria: '4. Tubulações e Conexões PVC', descricao: 'Cap PVC com anel de borracha p/ tubo-guia de limpeza', unidade: 'un', quantidade: qtdCapsLimpeza, obs: 'Vedação removível no topo do tubo-guia' });
+    }
+    if (qtdChapinsVent > 0) {
+      itens.push({ id: 'chapim_vent', categoria: '4. Tubulações e Conexões PVC', descricao: 'Terminal / chapim de ventilação com tela anti-inseto', unidade: 'un', quantidade: qtdChapinsVent, obs: '2 unidades por vala de infiltração (+0,30 m acima TN)' });
+    }
+
+    return { porUnidade, itens };
+  }
+
+  // ---------------------------------------------------------------------------
   // FUNÇÃO PRINCIPAL: CALCULAR SISTEMA ETE COMPLETO
   // ---------------------------------------------------------------------------
   function calcularSistemaETE(params) {
@@ -1048,6 +1275,7 @@
     };
 
     resultado.layout3D = construirLayout3D(resultado);
+    resultado.orcamento = gerarListaMateriais(resultado);
     return resultado;
   }
 
