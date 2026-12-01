@@ -350,15 +350,16 @@
         els.push(`<rect x="${sx(u.xStart)}" y="${sz(u.zManta)}" width="${sdx(L)}" height="${sz(u.zFundoInt) - sz(u.zManta)}" fill="url(#hatch-brita)" stroke="#b45309" stroke-width="1.4"/>`);
         // Manta Geotêxtil
         els.push(`<line x1="${sx(u.xStart)}" y1="${sz(u.zManta)}" x2="${sx(u.xEnd)}" y2="${sz(u.zManta)}" stroke="#0f172a" stroke-width="2.4"/>`);
-        // Tubo perfurado
-        els.push(`<line x1="${sx(u.xStart)}" y1="${sz(u.zTuboCenter)}" x2="${sx(u.xEnd - 0.15)}" y2="${sz(u.zTuboCenter)}" stroke="#dc2626" stroke-width="4.5" stroke-dasharray="6,2"/>`);
+        // Tubo perfurado (com declividade de gravidade 1:400)
+        const zEnd = u.zTuboCenterEnd !== undefined ? u.zTuboCenterEnd : u.zTuboCenter;
+        els.push(`<line x1="${sx(u.xStart)}" y1="${sz(u.zTuboCenter)}" x2="${sx(u.xEnd - 0.15)}" y2="${sz(zEnd)}" stroke="#dc2626" stroke-width="4.5" stroke-dasharray="6,2"/>`);
         // Chaminés V1 e V2 (+0,30m acima TN)
         const xV1 = sx(u.xStart + Math.min(1.0, L * 0.2));
         const xV2 = sx(u.xEnd - Math.min(1.0, L * 0.2));
-        for (const xv of [xV1, xV2]) {
-          els.push(`<line x1="${xv}" y1="${sz(u.zTuboCenter)}" x2="${xv}" y2="${sz(0.30)}" stroke="#991b1b" stroke-width="4.5"/>`);
-          els.push(`<rect x="${xv - 8}" y="${sz(0.36)}" width="16" height="6" fill="#475569"/>`);
-        }
+        els.push(`<line x1="${xV1}" y1="${sz(u.zTuboCenter)}" x2="${xV1}" y2="${sz(0.30)}" stroke="#991b1b" stroke-width="4.5"/>`);
+        els.push(`<rect x="${xV1 - 8}" y="${sz(0.36)}" width="16" height="6" fill="#475569"/>`);
+        els.push(`<line x1="${xV2}" y1="${sz(zEnd)}" x2="${xV2}" y2="${sz(0.30)}" stroke="#991b1b" stroke-width="4.5"/>`);
+        els.push(`<rect x="${xV2 - 8}" y="${sz(0.36)}" width="16" height="6" fill="#475569"/>`);
         els.push(`<text x="${xV1}" y="${sz(0.42)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#991b1b">V1 (+0,30m)</text>`);
         els.push(`<text x="${xV2}" y="${sz(0.42)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#991b1b">V2 (+0,30m)</text>`);
         els.push(`<text x="${sx(u.cx)}" y="${sz(u.zFundoInt) + 18}" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">${df.quantidadeValas}× VALA INFILTRAÇÃO (L=${L.toFixed(2)}m, Escav=${df.profundidadeTotalEscavM.toFixed(2)}m)</text>`);
@@ -380,7 +381,7 @@
     const df = resultado.disposicaoFinal;
     if (df && df.tipo === 'Vala de Infiltração') {
       els.push(`<text x="18" y="26" font-size="11.5" font-weight="700" fill="#0f172a">CORTE TRANSVERSAL B-B — VALA DE INFILTRAÇÃO (NBR 17076 FIG. L.1)</text>`);
-      const sc = 125;
+      const sc = Math.min(125, 165 / Math.max(1.0, df.profundidadeTotalEscavM));
       const cx = 190, z0 = 75;
       const wPx = df.larguraValaM * sc;
       const hReat = df.alturaReaterroM * sc;

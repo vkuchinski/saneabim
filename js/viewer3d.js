@@ -452,13 +452,14 @@
         mc.addBox(u.cx, u.cy, u.zFundoInt, L, W, df.profundidadeBritaM, COL.brita, 0.90, true);
         mc.addBox(u.cx, u.cy, u.zManta, L, W, 0.018, COL.geotextil, 1.0, true, false);
         mc.addBox(u.cx, u.cy, u.zManta + 0.018, L, W, df.alturaReaterroM - 0.018, COL.solo, opts.xray ? 0.25 : 0.58, true, false);
-        mc.addPipe(u.xStart, u.cy, u.zTuboCenter, u.xEnd - 0.15, u.cy, u.zTuboCenter, rPipe, COL.tubo, false);
+        const zEnd = u.zTuboCenterEnd !== undefined ? u.zTuboCenterEnd : u.zTuboCenter;
+        mc.addPipe(u.xStart, u.cy, u.zTuboCenter, u.xEnd - 0.15, u.cy, zEnd, rPipe, COL.tubo, false);
 
         const xV1 = u.xStart + Math.min(1.0, L * 0.2);
         const xV2 = u.xEnd - Math.min(1.0, L * 0.2);
         mc.addPipe(xV1, u.cy, u.zTuboCenter, xV1, u.cy, 0.30, rPipe, COL.tuboGuia, false);
         mc.addCylinder(xV1, u.cy, 0.30, 0.10, 0.06, COL.tampa, 1.0, false);
-        mc.addPipe(xV2, u.cy, u.zTuboCenter, xV2, u.cy, 0.30, rPipe, COL.tuboGuia, false);
+        mc.addPipe(xV2, u.cy, zEnd, xV2, u.cy, 0.30, rPipe, COL.tuboGuia, false);
         mc.addCylinder(xV2, u.cy, 0.30, 0.10, 0.06, COL.tampa, 1.0, false);
 
         mc.labels.push({

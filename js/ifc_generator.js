@@ -726,9 +726,10 @@
     children.push(b.createSubElement('IFCBUILDINGELEMENTPROXY', 'Reaterro Superior de Solo', `Espessura = ${df.alturaReaterroM} m`, subPl,
       [b.makeBoxSolid(0, 0, u.zManta + 0.015, L, W, df.alturaReaterroM - 0.015, 'solo')], 'solo'));
 
-    // 4. Tubo Perfurado Distribuidor (DN 100)
+    // 4. Tubo Perfurado Distribuidor (DN 100 — declividade gravidade 1:400)
+    const zEnd = u.zTuboCenterEnd !== undefined ? u.zTuboCenterEnd : u.zTuboCenter;
     children.push(b.createSubElement('IFCPIPESEGMENT', 'Tubo Perfurado de Distribuicao', `DN ${tub.dnFiltroDisposicaoMm} mm — Orificios 10 mm`, subPl,
-      [b.makePipeSolid(-L / 2, 0, u.zTuboCenter, L / 2 - 0.15, 0, u.zTuboCenter, rPipe, 'tubo')], 'tubo', 'RIGIDSEGMENT'));
+      [b.makePipeSolid(-L / 2, 0, u.zTuboCenter, L / 2 - 0.15, 0, zEnd, rPipe, 'tubo')], 'tubo', 'RIGIDSEGMENT'));
 
     // 5. Duas Chaminés de Ventilação com Chapim (+0,30 m acima do TN)
     const xV1 = -L / 2 + Math.min(1.0, L * 0.2);
@@ -738,7 +739,7 @@
       [
         b.makePipeSolid(xV1, 0, u.zTuboCenter, xV1, 0, zTopoVent, rPipe, 'tubo_guia'),
         b.makeCylinderSolid(xV1, 0, zTopoVent, 0.11, 0.06, 'tampa'),
-        b.makePipeSolid(xV2, 0, u.zTuboCenter, xV2, 0, zTopoVent, rPipe, 'tubo_guia'),
+        b.makePipeSolid(xV2, 0, zEnd, xV2, 0, zTopoVent, rPipe, 'tubo_guia'),
         b.makeCylinderSolid(xV2, 0, zTopoVent, 0.11, 0.06, 'tampa')
       ], 'tubo_guia', 'RIGIDSEGMENT'));
 

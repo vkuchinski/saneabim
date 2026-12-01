@@ -821,9 +821,10 @@
     if (res.disposicaoFinal) {
       const df = res.disposicaoFinal;
       if (df.tipo === 'Sumidouro') {
-        // Afastamento mínimo de 3.00 m das unidades de tratamento (ou visual compacto se não houver unidade antes)
+        // Afastamento mínimo das unidades de tratamento mantendo declividade por gravidade
         if (prevExit) {
           curX = Math.max(curX, prevExit.x + 2.20);
+          curInvertZ = prevExit.z - (curX - prevExit.x) * decliv;
         }
         const D = df.diametroSumidouroM;
         const extD = D + 2 * df.espParedeM;
@@ -859,19 +860,41 @@
         }
         curX += extD;
       } else {
-        // Valas de Infiltração
+        // Valas de Infiltração — 100% por gravidade (cota do tubo <= cota de saída da unidade anterior)
         const nValas = df.quantidadeValas;
         const W = df.larguraValaM;
         const L = df.comprimentoPorValaM;
         const spY = df.espacamentoEixosM;
-        const zManta = -df.alturaReaterroM;
-        const zTuboCenter = zManta - 0.05 - (res.tubulacoes.dnFiltroDisposicaoMm / 2000.0);
-        const zFundo = -df.profundidadeTotalEscavM;
+        const dnM = (res.tubulacoes.dnFiltroDisposicaoMm || 100) / 1000.0;
+        const rPipe = dnM / 2.0;
+
+        if (prevExit) {
+          curInvertZ = prevExit.z - Math.max(0.5, curX - prevExit.x) * decliv;
+        }
+        // Geratriz inferior do tubo distribuidor na entrada da vala (sempre por gravidade e com reaterro >= 0,30 m)
+        const zTuboInvertMin = -(df.alturaReaterroM + 0.05 + dnM);
+        const zTuboInvert = Math.min(curInvertZ, zTuboInvertMin);
+        const zTuboCenter = zTuboInvert + rPipe;
+        // Declividade normativa do tubo perfurado por gravidade: 1:400 (entre 1:300 e 1:500 — NBR 17076 L.2 h)
+        const quedaVala = Math.min(0.12, L * 0.0025);
+        const zTuboCenterEnd = zTuboCenter - quedaVala;
+        const zManta = zTuboInvert + dnM + 0.05; // 5 cm de brita acima da geratriz superior do tubo
+        const hReaterroReal = r2(-zManta);
+        const zFundo = zManta - df.profundidadeBritaM;
+        const hEscavReal = r2(-zFundo);
+
+        // Atualiza altura real de reaterro, escavação e quantitativos da vala para coerência total (3D/2D/IFC/Memorial)
+        df.alturaReaterroM = hReaterroReal;
+        df.profundidadeTotalEscavM = hEscavReal;
+        const oldEscav = df.quantitativos.volEscavacaoM3 || 0;
+        const newEscav = r2(W * hEscavReal * df.comprimentoTotalInstaladoM);
+        df.quantitativos.volEscavacaoM3 = newEscav;
+        res.quantitativosTotais.volEscavacaoM3 = r2((res.quantitativosTotais.volEscavacaoM3 || 0) - oldEscav + newEscav);
 
         for (let k = 0; k < nValas; k++) {
           const cy = (k - (nValas - 1) / 2) * spY;
           if (prevExit) {
-            addPipe(prevExit.x, prevExit.y, prevExit.z, curX, cy, zTuboCenter, res.tubulacoes.dnFiltroDisposicaoMm, `Ramal -> Vala #${k + 1}`);
+            addPipe(prevExit.x, prevExit.y, prevExit.z, curX, cy, zTuboInvert, res.tubulacoes.dnFiltroDisposicaoMm, `Ramal -> Vala #${k + 1}`);
           }
           layout.unidades.push({
             id: `vala_${k + 1}`,
@@ -887,7 +910,9 @@
             widExt: W,
             zTopo: 0.0,
             zManta: r3(zManta),
+            zTuboInvert: r3(zTuboInvert),
             zTuboCenter: r3(zTuboCenter),
+            zTuboCenterEnd: r3(zTuboCenterEnd),
             zFundoInt: r3(zFundo),
             zFundoExt: r3(zFundo),
             dados: df
