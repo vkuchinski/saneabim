@@ -48,7 +48,7 @@ saneabim/
 ├── css/
 │   └── styles.css        # Estilos de tela e impressão A4 (Memorial PDF)
 └── js/
-    ├── normas.js         # Tabelas normativas ABNT (NBR 17076 / 7229 / 13969 / 8160)
+    ├── normas.js         # Tabelas e parâmetros técnicos de dimensionamento
     ├── calculos.js       # Motor de dimensionamento modular, quantitativos e layout 3D
     ├── ifc_generator.js  # Gerador nativo de arquivos BIM IFC4 (ISO 10303-21)
     ├── viewer3d.js       # Motor WebGL 3D offline com corte longitudinal por unidade
