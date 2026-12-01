@@ -1,16 +1,8 @@
 # 💧 SaneaBIM
 
-Aplicação web **100% client-side (HTML/CSS/JS, sem backend)** para dimensionamento de sistemas de tratamento de esgoto sanitário conforme as normas brasileiras **ABNT**, com **visualizador 3D WebGL**, **desenhos técnicos 2D (SVG)**, **Memorial de Cálculo pronto para PDF** e **exportação BIM parametrizada em IFC4 (`.ifc`)**.
+Aplicação web **100% client-side (HTML/CSS/JS, sem backend)** para dimensionamento de sistemas de tratamento de esgoto sanitário, com **visualizador 3D WebGL**, **desenhos técnicos 2D (SVG)**, **Memorial de Cálculo pronto para PDF** e **exportação BIM parametrizada em IFC4 (`.ifc`)**.
 
-Os arquivos `.ifc` gerados foram projetados para compatibilidade direta com **FreeCAD (BIM Workbench)**, **Blender + Bonsai BIM** e **BIMCraft**.
-
----
-
-## 📋 Normas Brasileiras Suportadas
-
-- **ABNT NBR 17076:2024** *(versão corrigida 2025 — norma vigente)* — Projeto de sistema de tratamento de esgoto de menor porte.
-- **ABNT NBR 7229:1993** e **ABNT NBR 13969:1997** *(modo legado/compatibilidade)* — Tanques sépticos, unidades complementares e disposição final.
-- **ABNT NBR 8160:1999** — Dispositivos de retenção de gordura (Caixas de Gordura CGP, CGS, CGD e CGE) e Caixas de Inspeção.
+Os arquivos `.ifc` gerados foram projetados para compatibilidade direta com softwares **BIM** *open source*.
 
 ---
 
@@ -42,7 +34,7 @@ Não é necessário instalar Python, Node.js ou qualquer servidor:
 1. Baixe ou clone este repositório.
 2. Abra o arquivo `index.html` diretamente no navegador (Chrome, Firefox, Edge ou Brave).
 3. Configure os setores e parâmetros no painel esquerdo.
-4. Clique em **Exportar BIM (`.ifc`)** para abrir o modelo 3D parametrizado no **FreeCAD**, **Blender + Bonsai BIM** ou **BIMCraft**.
+4. Clique em **Exportar BIM (`.ifc`)** para abrir o modelo 3D parametrizado no seu software **BIM**.
 
 > **Dica (GitHub Pages):** por ser 100% estático, você pode ativar o **GitHub Pages** nas configurações do repositório (*Settings → Pages → Branch `main` / root*) para acessar o SaneaBIM direto pela web!
 
