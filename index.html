@@ -337,7 +337,7 @@
       <nav class="tabs-nav">
         <button type="button" class="tab-btn active" data-tab="tab-3d">🧊 Modelo BIM 3D</button>
         <button type="button" class="tab-btn" data-tab="tab-resumo">📊 Dimensionamento</button>
-        <button type="button" class="tab-btn" data-tab="tab-orcamento">📋 Quantitativos &amp; Orçamento</button>
+        <button type="button" class="tab-btn" data-tab="tab-orcamento">📋 Quantitativos</button>
         <button type="button" class="tab-btn" data-tab="tab-2d">📐 Plantas e Cortes 2D (SVG)</button>
         <button type="button" class="tab-btn" data-tab="tab-memorial">📄 Memorial de Cálculo (PDF)</button>
       </nav>
@@ -404,20 +404,25 @@
         <div class="cards-grid" id="resumoCards"></div>
       </section>
 
-      <!-- ABA 3: QUANTITATIVOS E ORÇAMENTO -->
+      <!-- ABA 3: QUANTITATIVOS E ORÇAMENTO OPCIONAL -->
       <section class="tab-pane" id="tab-orcamento">
         <div class="orc-toolbar">
-          <div class="orc-total-box">
-            <span>Total Estimado da Obra (com preços preenchidos)</span>
-            <strong id="orcTotalGeral">R$ 0,00</strong>
+          <div class="toolbar-group">
+            <label class="v3d-toggle" style="padding:6px 11px;">
+              <input type="checkbox" id="chkModoOrcamento" /> 💰 Habilitar campos de Orçamento (Preços e Subtotais)
+            </label>
+            <div class="orc-total-box" id="orcTotalBox" style="display:none; margin-left:10px; padding-left:14px; border-left:1px solid #cbd5e1;">
+              <span>Total Estimado da Obra</span>
+              <strong id="orcTotalGeral">R$ 0,00</strong>
+            </div>
           </div>
           <div class="toolbar-group">
-            <button type="button" class="btn btn-outline btn-sm" id="btnZerarPrecos">🧹 Limpar Preços</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btnExportarCSV">📥 Exportar Planilha (.csv / Excel)</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnZerarPrecos" style="display:none;">🧹 Limpar Preços</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnExportarCSV">📥 Exportar Quantitativos (.csv / Excel)</button>
           </div>
         </div>
         <div class="panel-card full" style="margin-bottom:14px;">
-          <h3>📋 Lista Consolidada de Materiais e Serviços <span class="badge-norma">Base BIM / Orçamento</span></h3>
+          <h3 id="orcCardTitle">📋 Lista Consolidada de Quantitativos <span class="badge-norma">Base BIM</span></h3>
           <div id="orcamentoTabelaWrap"></div>
         </div>
         <div class="panel-card full">

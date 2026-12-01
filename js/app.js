@@ -440,6 +440,16 @@
     const orc = res.orcamento;
     if (!orc) return;
 
+    const modoOrc = $('chkModoOrcamento') ? $('chkModoOrcamento').checked : false;
+    $('orcTotalBox').style.display = modoOrc ? 'block' : 'none';
+    $('btnZerarPrecos').style.display = modoOrc ? 'inline-flex' : 'none';
+    $('btnExportarCSV').textContent = modoOrc
+      ? '📥 Exportar Orçamento (.csv / Excel)'
+      : '📥 Exportar Quantitativos (.csv / Excel)';
+    $('orcCardTitle').innerHTML = modoOrc
+      ? '📋 Planilha de Quantitativos e Orçamento <span class="badge-norma">Base BIM / Orçamento</span>'
+      : '📋 Lista Consolidada de Quantitativos <span class="badge-norma">Base BIM</span>';
+
     // Agrupar itens por categoria mantendo a ordem
     const grupos = new Map();
     for (const it of orc.itens) {
@@ -447,67 +457,92 @@
       grupos.get(it.categoria).push(it);
     }
 
+    const colSpan = modoOrc ? 6 : 4;
     const rows = [];
     for (const [cat, lista] of grupos.entries()) {
-      rows.push(`<tr class="orc-cat-row"><td colspan="6">${cat}</td></tr>`);
+      rows.push(`<tr class="orc-cat-row"><td colspan="${colSpan}">${cat}</td></tr>`);
       for (const it of lista) {
-        const pu = precosUnitarios[it.id] !== undefined ? precosUnitarios[it.id] : '';
-        const sub = (Number(pu) || 0) * it.quantidade;
         const qtdFmt = it.unidade === 'un' ? fmt(it.quantidade, 0) : fmt(it.quantidade, 2);
+        if (modoOrc) {
+          const pu = precosUnitarios[it.id] !== undefined ? precosUnitarios[it.id] : '';
+          const sub = (Number(pu) || 0) * it.quantidade;
+          rows.push(`
+            <tr>
+              <td><strong>${it.descricao}</strong></td>
+              <td>${it.unidade}</td>
+              <td class="num"><strong>${qtdFmt}</strong></td>
+              <td class="num">
+                <input type="number" class="inp-preco" data-item-id="${it.id}" min="0" step="0.01" placeholder="0,00" value="${pu}" />
+              </td>
+              <td class="num" data-sub-id="${it.id}">${fmtBRL(sub)}</td>
+              <td style="color:#475569; font-size:11.6px;">${it.obs}</td>
+            </tr>
+          `);
+        } else {
+          rows.push(`
+            <tr>
+              <td><strong>${it.descricao}</strong></td>
+              <td>${it.unidade}</td>
+              <td class="num"><strong>${qtdFmt}</strong></td>
+              <td style="color:#475569; font-size:11.6px;">${it.obs}</td>
+            </tr>
+          `);
+        }
+      }
+      if (modoOrc) {
         rows.push(`
-          <tr>
-            <td><strong>${it.descricao}</strong></td>
-            <td>${it.unidade}</td>
-            <td class="num"><strong>${qtdFmt}</strong></td>
-            <td class="num">
-              <input type="number" class="inp-preco" data-item-id="${it.id}" min="0" step="0.01" placeholder="0,00" value="${pu}" />
-            </td>
-            <td class="num" data-sub-id="${it.id}">${fmtBRL(sub)}</td>
-            <td style="color:#475569; font-size:11.6px;">${it.obs}</td>
+          <tr class="orc-sub-row">
+            <td colspan="4" style="text-align:right;">Subtotal — ${cat}</td>
+            <td class="num" data-cat-sub="${cat}">R$ 0,00</td>
+            <td></td>
           </tr>
         `);
       }
+    }
+
+    if (modoOrc) {
       rows.push(`
-        <tr class="orc-sub-row">
-          <td colspan="4" style="text-align:right;">Subtotal — ${cat}</td>
-          <td class="num" data-cat-sub="${cat}">R$ 0,00</td>
+        <tr class="orc-total-row">
+          <td colspan="4" style="text-align:right;">TOTAL GERAL ESTIMADO</td>
+          <td class="num" id="orcTotalTableCell">R$ 0,00</td>
           <td></td>
         </tr>
       `);
     }
 
-    rows.push(`
-      <tr class="orc-total-row">
-        <td colspan="4" style="text-align:right;">TOTAL GERAL ESTIMADO</td>
-        <td class="num" id="orcTotalTableCell">R$ 0,00</td>
-        <td></td>
-      </tr>
-    `);
+    const thead = modoOrc
+      ? `<tr>
+          <th>Material / Serviço</th>
+          <th>Unid.</th>
+          <th class="num">Quantidade</th>
+          <th class="num">Preço Unit. (R$)</th>
+          <th class="num">Subtotal (R$)</th>
+          <th>Especificação / Observação</th>
+        </tr>`
+      : `<tr>
+          <th>Material / Serviço</th>
+          <th>Unid.</th>
+          <th class="num">Quantidade</th>
+          <th>Especificação / Observação</th>
+        </tr>`;
 
     $('orcamentoTabelaWrap').innerHTML = `
       <table class="data-table">
-        <thead>
-          <tr>
-            <th>Material / Serviço</th>
-            <th>Unid.</th>
-            <th class="num">Quantidade</th>
-            <th class="num">Preço Unit. (R$)</th>
-            <th class="num">Subtotal (R$)</th>
-            <th>Especificação / Observação</th>
-          </tr>
-        </thead>
+        <thead>${thead}</thead>
         <tbody>${rows.join('')}</tbody>
       </table>
     `;
 
-    $('orcamentoTabelaWrap').querySelectorAll('.inp-preco').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        const val = inp.value === '' ? '' : Math.max(0, Number(inp.value) || 0);
-        if (val === '') delete precosUnitarios[inp.dataset.itemId];
-        else precosUnitarios[inp.dataset.itemId] = val;
-        atualizarTotaisOrcamento();
+    if (modoOrc) {
+      $('orcamentoTabelaWrap').querySelectorAll('.inp-preco').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const val = inp.value === '' ? '' : Math.max(0, Number(inp.value) || 0);
+          if (val === '') delete precosUnitarios[inp.dataset.itemId];
+          else precosUnitarios[inp.dataset.itemId] = val;
+          atualizarTotaisOrcamento();
+        });
       });
-    });
+    }
 
     // Tabela por unidade
     const uRows = orc.porUnidade.map((u) => `
@@ -537,40 +572,52 @@
       </table>
     `;
 
-    atualizarTotaisOrcamento();
+    if (modoOrc) atualizarTotaisOrcamento();
   }
 
   function exportarCSV() {
     if (!ultimoResultado || !ultimoResultado.orcamento) return;
+    const modoOrc = $('chkModoOrcamento') ? $('chkModoOrcamento').checked : false;
     const sep = ';';
     const escCsv = (s) => `"${String(s == null ? '' : s).replace(/"/g, '""')}"`;
     const numBr = (n) => Number(n || 0).toFixed(2).replace('.', ',');
 
-    const lines = [
-      ['Categoria', 'Material / Servico', 'Unidade', 'Quantidade', 'Preco Unitario (R$)', 'Subtotal (R$)', 'Observacao'].map(escCsv).join(sep)
-    ];
-
-    let totalGeral = 0;
-    for (const it of ultimoResultado.orcamento.itens) {
-      const pu = Math.max(0, Number(precosUnitarios[it.id]) || 0);
-      const sub = pu * it.quantidade;
-      totalGeral += sub;
-      lines.push([
-        escCsv(it.categoria),
-        escCsv(it.descricao),
-        escCsv(it.unidade),
-        numBr(it.quantidade),
-        numBr(pu),
-        numBr(sub),
-        escCsv(it.obs)
-      ].join(sep));
+    const lines = [];
+    if (modoOrc) {
+      lines.push(['Categoria', 'Material / Servico', 'Unidade', 'Quantidade', 'Preco Unitario (R$)', 'Subtotal (R$)', 'Observacao'].map(escCsv).join(sep));
+      let totalGeral = 0;
+      for (const it of ultimoResultado.orcamento.itens) {
+        const pu = Math.max(0, Number(precosUnitarios[it.id]) || 0);
+        const sub = pu * it.quantidade;
+        totalGeral += sub;
+        lines.push([
+          escCsv(it.categoria),
+          escCsv(it.descricao),
+          escCsv(it.unidade),
+          numBr(it.quantidade),
+          numBr(pu),
+          numBr(sub),
+          escCsv(it.obs)
+        ].join(sep));
+      }
+      lines.push(['', escCsv('TOTAL GERAL ESTIMADO'), '', '', '', numBr(totalGeral), ''].join(sep));
+    } else {
+      lines.push(['Categoria', 'Material / Servico', 'Unidade', 'Quantidade', 'Observacao'].map(escCsv).join(sep));
+      for (const it of ultimoResultado.orcamento.itens) {
+        lines.push([
+          escCsv(it.categoria),
+          escCsv(it.descricao),
+          escCsv(it.unidade),
+          numBr(it.quantidade),
+          escCsv(it.obs)
+        ].join(sep));
+      }
     }
-    lines.push(['', escCsv('TOTAL GERAL ESTIMADO'), '', '', '', numBr(totalGeral), ''].join(sep));
 
     const slug = (ultimoResultado.projeto.nome || 'SaneaBIM')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_|_$/g, '');
-    // UTF-8 BOM (\uFEFF) garante acentuação perfeita ao abrir direto no Excel em português
-    downloadFile('\uFEFF' + lines.join('\r\n'), `${slug || 'SaneaBIM'}_Quantitativos_Orcamento.csv`, 'text/csv;charset=utf-8');
+    const sufixo = modoOrc ? 'Orcamento' : 'Quantitativos';
+    downloadFile('\uFEFF' + lines.join('\r\n'), `${slug || 'SaneaBIM'}_${sufixo}.csv`, 'text/csv;charset=utf-8');
   }
 
   // ---------------------------------------------------------------------------
@@ -722,7 +769,10 @@
       downloadFile(SVGDrawings.gerarDetalheTransversalSVG(ultimoResultado), 'ETE_Corte_Transversal_BB.svg', 'image/svg+xml');
     });
 
-    // Quantitativos & Orçamento
+    // Quantitativos & Orçamento opcional
+    $('chkModoOrcamento').addEventListener('change', () => {
+      if (ultimoResultado) renderOrcamento(ultimoResultado);
+    });
     $('btnExportarCSV').addEventListener('click', exportarCSV);
     $('btnZerarPrecos').addEventListener('click', () => {
       precosUnitarios = {};
@@ -767,6 +817,7 @@
           if (data.taxaPercolacaoMinM) $('taxaPercolacao').value = data.taxaPercolacaoMinM;
           if (data.precosUnitarios && typeof data.precosUnitarios === 'object') {
             precosUnitarios = { ...data.precosUnitarios };
+            $('chkModoOrcamento').checked = Object.keys(precosUnitarios).length > 0;
           }
           renderSetores();
           recalcular(true);
