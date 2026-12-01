@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaneaBIM — Dimensionamento de Esgoto Sanitário & Exportação IFC4</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">💧</div>
+      <div>
+        <h1>SaneaBIM</h1>
+        <div class="subtitle">Dimensionamento de Tratamento de Esgoto Sanitário (ABNT) &amp; Exportação BIM IFC4</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-secondary" id="btnSalvarJson" title="Salvar parâmetros em JSON">💾 Salvar Projeto</button>
+      <button type="button" class="btn btn-secondary" id="btnCarregarJson" title="Abrir projeto JSON salvo">📂 Abrir</button>
+      <input type="file" id="inputJsonFile" accept=".json" style="display:none" />
+      <button type="button" class="btn btn-secondary" id="btnImprimirMemorial" title="Imprimir ou Salvar Memorial em PDF">🖨️ Memorial PDF</button>
+      <button type="button" class="btn btn-primary" id="btnExportarIFC" title="Gerar modelo 3D BIM IFC4 para FreeCAD, Bonsai BIM e BIMCraft">🏗️ Exportar BIM (.ifc)</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- PAINEL LATERAL DE PARÂMETROS -->
+    <aside class="sidebar">
+
+      <!-- 1. PROJETO E NORMA BASE -->
+      <details class="acc-card" open>
+        <summary>1. Projeto e Base Normativa</summary>
+        <div class="acc-body">
+          <div class="field">
+            <label for="normaBase">Norma ABNT Aplicada</label>
+            <select id="normaBase">
+              <option value="NBR17076" selected>ABNT NBR 17076:2024 (Vigente — Recomendada)</option>
+              <option value="NBR7229">ABNT NBR 7229:1993 + NBR 13969:1997 (Legado)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="projNome">Nome da Obra / Projeto</label>
+            <input type="text" id="projNome" value="Residência Unifamiliar — ETE Sanitária" />
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="projCliente">Cliente / Local</label>
+              <input type="text" id="projCliente" placeholder="Ex.: Lote 12 — Santa Maria/RS" />
+            </div>
+            <div class="field">
+              <label for="projResp">Responsável Técnico</label>
+              <input type="text" id="projResp" placeholder="Eng. / Arq." />
+            </div>
+          </div>
+          <div class="field">
+            <label for="projCrea">Registro Profissional (CREA / CAU)</label>
+            <input type="text" id="projCrea" placeholder="CREA-RS 000000" />
+          </div>
+        </div>
+      </details>
+
+      <!-- 2. ARRANJO MODULAR DAS UNIDADES -->
+      <details class="acc-card" open>
+        <summary>2. Arranjo Modular do Sistema</summary>
+        <div class="acc-body">
+          <div class="unit-toggle-grid">
+            <label class="unit-toggle active" id="wrapModCG">
+              <div><span>Caixa de Gordura</span><small>ABNT NBR 8160 / NBR 17076 (5.6)</small></div>
+              <input type="checkbox" id="modCaixaGordura" checked />
+            </label>
+            <label class="unit-toggle active" id="wrapModTS">
+              <div><span>Tanque Séptico (TS)</span><small>Tratamento Primário — Anexo A</small></div>
+              <input type="checkbox" id="modTanqueSeptico" checked />
+            </label>
+            <label class="unit-toggle active" id="wrapModFA">
+              <div><span>Filtro Anaeróbio (FA)</span><small>Tratamento Secundário — Anexo D</small></div>
+              <input type="checkbox" id="modFiltroAnaerobio" checked />
+            </label>
+            <label class="unit-toggle active" id="wrapModCI">
+              <div><span>Caixa de Inspeção / Distribuição</span><small>Acesso e divisão de vazão — 5.9</small></div>
+              <input type="checkbox" id="modCaixaInspecao" checked />
+            </label>
+            <label class="unit-toggle active" id="wrapModDF">
+              <div><span>Disposição Final no Solo</span><small>Sumidouro (Anexo K) ou Vala (Anexo L)</small></div>
+              <input type="checkbox" id="modDisposicaoFinal" checked />
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <!-- 3. SETORES DA EDIFICAÇÃO (USO MISTO) -->
+      <details class="acc-card" open>
+        <summary>3. Edificação e Setores (Uso Misto)</summary>
+        <div class="acc-body">
+          <div id="setoresContainer"></div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAddSetor" style="width:100%; justify-content:center; margin-bottom:10px;">
+            ➕ Adicionar Novo Setor / Uso
+          </button>
+          <div class="field" style="border-top:1px solid #e2e8f0; padding-top:8px;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="sobrescreverVazao" />
+              Sobrescrever Vazão Total (V<sub>d</sub>) manualmente
+            </label>
+          </div>
+          <div id="boxVazaoCustom" class="row-2" style="display:none;">
+            <div class="field">
+              <label for="vazaoCustomL">Vazão V<sub>d</sub> (L/dia)</label>
+              <input type="number" id="vazaoCustomL" min="100" step="100" value="1500" />
+            </div>
+            <div class="field">
+              <label for="lodoCustomL">Lodo L<sub>f</sub> (L/dia)</label>
+              <input type="number" id="lodoCustomL" min="1" step="1" value="10" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- 4. CAIXA DE GORDURA -->
+      <details class="acc-card" id="secCaixaGordura">
+        <summary>4. Caixa de Gordura (NBR 8160)</summary>
+        <div class="acc-body">
+          <div class="field">
+            <label for="cgTipo">Modelo / Seleção</label>
+            <select id="cgTipo">
+              <option value="auto" selected>Automático conforme NBR 8160</option>
+              <option value="CGP">CGP — Pequena (Ø 0,30m | 18 L)</option>
+              <option value="CGS">CGS — Simples (Ø 0,40m | 31 L)</option>
+              <option value="CGD">CGD — Dupla (Ø 0,60m | 120 L)</option>
+              <option value="CGE">CGE — Especial Prismática (V = 2N + 20)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cgModo">Base de Cálculo</label>
+            <select id="cgModo">
+              <option value="cozinhas" selected>Número de Cozinhas Residenciais</option>
+              <option value="pessoas">Pessoas / Refeições (Cozinha Comercial / CGE)</option>
+            </select>
+          </div>
+          <div class="row-2">
+            <div class="field" id="fieldCgCozinhas">
+              <label for="cgQtdCozinhas">Nº de Cozinhas</label>
+              <input type="number" id="cgQtdCozinhas" min="1" max="200" step="1" value="1" />
+            </div>
+            <div class="field" id="fieldCgPessoas" style="display:none;">
+              <label for="cgPessoas">Nº Pessoas / Refeições (N)</label>
+              <input type="number" id="cgPessoas" min="5" max="2000" step="5" value="60" />
+            </div>
+            <div class="field">
+              <label for="cgAlturaUtil">Altura Útil CGE (m)</label>
+              <input type="number" id="cgAlturaUtil" min="0.60" max="1.50" step="0.05" value="0.65" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- 5. TANQUE SÉPTICO, FILTRO E CLIMA -->
+      <details class="acc-card" open>
+        <summary>5. Tanque Séptico, Filtro e Clima</summary>
+        <div class="acc-body">
+          <div class="row-2">
+            <div class="field">
+              <label for="formaTanque">Geometria (TS e FA)</label>
+              <select id="formaTanque">
+                <option value="Prismático" selected>Prismático Retangular</option>
+                <option value="Cilíndrico">Cilíndrico</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="intervaloLimpeza">Intervalo Limpeza</label>
+              <select id="intervaloLimpeza">
+                <option value="1" selected>1 ano</option>
+                <option value="2">2 anos</option>
+                <option value="3">3 anos</option>
+                <option value="4">4 anos</option>
+                <option value="5">5 anos</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="tempMedia">Temp. Mês Mais Frio (°C)</label>
+              <input type="number" id="tempMedia" min="5" max="35" step="0.5" value="18" />
+            </div>
+            <div class="field">
+              <label for="numTanquesParalelo">Tanques em Paralelo</label>
+              <input type="number" id="numTanquesParalelo" min="1" max="4" step="1" value="1" />
+            </div>
+          </div>
+          <div class="row-3">
+            <div class="field">
+              <label for="relacaoLW">Relação L/W</label>
+              <input type="number" id="relacaoLW" min="2.0" max="4.0" step="0.2" value="2.0" />
+            </div>
+            <div class="field">
+              <label for="numCamarasTS">Câmaras TS</label>
+              <select id="numCamarasTS">
+                <option value="1">1 câmara</option>
+                <option value="2" selected>2 câmaras</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="profTSManual">h<sub>u</sub> TS (m, auto=0)</label>
+              <input type="number" id="profTSManual" min="0" max="3.0" step="0.1" value="0" />
+            </div>
+          </div>
+          <div class="row-3" style="margin-top:6px; padding-top:8px; border-top:1px solid #e2e8f0;">
+            <div class="field">
+              <label for="ivFiltro">I<sub>v</sub> Filtro</label>
+              <input type="number" id="ivFiltro" min="1.0" max="2.5" step="0.1" value="1.6" />
+            </div>
+            <div class="field">
+              <label for="hLeitoFiltro">h Leito FA (m)</label>
+              <input type="number" id="hLeitoFiltro" min="0.8" max="1.5" step="0.1" value="1.2" />
+            </div>
+            <div class="field">
+              <label for="hFundoFalso">Fundo Falso (m)</label>
+              <input type="number" id="hFundoFalso" min="0.3" max="0.6" step="0.05" value="0.5" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- 6. SOLO E DISPOSIÇÃO FINAL -->
+      <details class="acc-card" open id="secDisposicao">
+        <summary>6. Solo e Disposição Final</summary>
+        <div class="acc-body">
+          <div class="row-2">
+            <div class="field">
+              <label for="tipoDisposicao">Sistema de Disposição</label>
+              <select id="tipoDisposicao">
+                <option value="Sumidouro" selected>Sumidouro (Anexo K)</option>
+                <option value="Vala de Infiltração">Vala de Infiltração (Anexo L)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="taxaPercolacao">Percolação (min/m)</label>
+              <input type="number" id="taxaPercolacao" min="10" max="2400" step="10" value="400" />
+            </div>
+          </div>
+
+          <div id="optsSumidouro">
+            <div class="row-2">
+              <div class="field">
+                <label for="diamSumidouro">Diâmetro Interno (m)</label>
+                <input type="number" id="diamSumidouro" min="1.0" max="6.0" step="0.1" value="2.0" />
+              </div>
+              <div class="field">
+                <label for="altSumidouro">Alternância (K.3.1.8)</label>
+                <select id="altSumidouro">
+                  <option value="2x100" selected>2 poços (100% cada)</option>
+                  <option value="3x50">3 poços (50% cada)</option>
+                  <option value="1x100">1 poço (justificado)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="optsVala" style="display:none;">
+            <div class="row-2">
+              <div class="field">
+                <label for="largVala">Largura W (m)</label>
+                <input type="number" id="largVala" min="0.5" max="1.0" step="0.1" value="0.8" />
+              </div>
+              <div class="field">
+                <label for="profVala">Camada Brita (m)</label>
+                <input type="number" id="profVala" min="0.4" max="1.2" step="0.1" value="0.8" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="altVala">Alternância de Valas (L.3.5)</label>
+              <select id="altVala">
+                <option value="2x100" selected>2 grupos em alternância (100% cada)</option>
+                <option value="3x50">3 grupos em alternância (50% cada)</option>
+                <option value="sem_alternancia">Divisão direta (sem reserva)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- 7. TUBULAÇÕES -->
+      <details class="acc-card">
+        <summary>7. Tubulações de Interconexão</summary>
+        <div class="acc-body">
+          <div class="row-2">
+            <div class="field">
+              <label for="dnEntrada">DN Entrada (mm)</label>
+              <select id="dnEntrada">
+                <option value="100" selected>DN 100</option>
+                <option value="150">DN 150</option>
+                <option value="200">DN 200</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="dnTSFA">DN TS ➔ FA (mm)</label>
+              <select id="dnTSFA">
+                <option value="100" selected>DN 100</option>
+                <option value="150">DN 150</option>
+                <option value="200">DN 200</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="dnFADF">DN Saída Final (mm)</label>
+              <select id="dnFADF">
+                <option value="100" selected>DN 100</option>
+                <option value="150">DN 150</option>
+                <option value="200">DN 200</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="declivTubos">Declividade (%)</label>
+              <input type="number" id="declivTubos" min="0.5" max="5.0" step="0.5" value="1.0" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main class="main-content">
+      <!-- Fluxograma ativo -->
+      <div class="flow-strip" id="flowStrip"></div>
+
+      <!-- KPIs -->
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <!-- Alertas Normativos -->
+      <div class="alert-stack" id="alertStack"></div>
+
+      <!-- Navegação em Abas -->
+      <nav class="tabs-nav">
+        <button type="button" class="tab-btn active" data-tab="tab-3d">🧊 Modelo BIM 3D</button>
+        <button type="button" class="tab-btn" data-tab="tab-resumo">📊 Dimensionamento &amp; Quantitativos</button>
+        <button type="button" class="tab-btn" data-tab="tab-2d">📐 Plantas e Cortes 2D (SVG)</button>
+        <button type="button" class="tab-btn" data-tab="tab-memorial">📄 Memorial de Cálculo (PDF)</button>
+        <button type="button" class="tab-btn" data-tab="tab-normas">📖 Tabelas Normativas ABNT</button>
+      </nav>
+
+      <!-- ABA 1: VISUALIZADOR 3D WEBGL -->
+      <section class="tab-pane active" id="tab-3d">
+        <div class="viewer-card">
+          <div class="viewer-toolbar">
+            <div class="toolbar-group">
+              <label class="v3d-toggle">
+                <input type="checkbox" id="chkCutaway" checked /> ✂️ Corte Longitudinal 3D
+              </label>
+              <label class="v3d-toggle">
+                <input type="checkbox" id="chkXray" /> 👁️ Raio-X Concreto
+              </label>
+              <label class="v3d-toggle">
+                <input type="checkbox" id="chkLabels" checked /> 🏷️ Rótulos
+              </label>
+              <label class="v3d-toggle">
+                <input type="checkbox" id="chkGrid" checked /> ⊞ Grade TN
+              </label>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-outline btn-sm" data-view="iso">Perspectiva</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view="front">Corte A-A</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view="top">Planta</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view="side">Lateral</button>
+            </div>
+          </div>
+
+          <div class="viewer-stage">
+            <canvas id="canvas3d"></canvas>
+            <div class="v3d-overlay" id="overlay3d"></div>
+            <div class="v3d-help">🖱️ Arraste para orbitar &bull; Scroll para zoom &bull; Botão direito / Shift+Arrastar para mover</div>
+          </div>
+
+          <div class="legend-bar">
+            <span><i class="swatch" style="background:#b3bdc7"></i>Concreto Armado</span>
+            <span><i class="swatch" style="background:#ad9e8a"></i>Anéis Perfurados</span>
+            <span><i class="swatch" style="background:#e55724"></i>Tubulações PVC</span>
+            <span><i class="swatch" style="background:#2494e0"></i>Volume Útil (N.A.)</span>
+            <span><i class="swatch" style="background:#788f70"></i>Brita / Meio Filtrante</span>
+            <span><i class="swatch" style="background:#ebca33"></i>Retenção de Gordura</span>
+            <span><i class="swatch" style="background:#333d4a"></i>Manta Geotêxtil / Tampões</span>
+          </div>
+        </div>
+
+        <div class="bim-info-box">
+          <div>
+            <h3>🏗️ Exportação BIM Parametrizada — Padrão Aberto IFC4 (.ifc)</h3>
+            <p>
+              O arquivo <code>.ifc</code> gerado contém todos os sólidos 3D reais em metros (cota TN = 0,00 m), hierarquia espacial completa
+              (<code>IfcProject → IfcSite → IfcBuilding → IfcBuildingStorey</code>), agrupamento <code>IfcSystem</code>, materiais, cores e
+              os conjuntos de propriedades <code>Pset_DimensionamentoETE</code> e <code>Qto_DimensionamentoETE</code> embarcados — pronto para abrir diretamente no
+              <strong>FreeCAD</strong>, <strong>Blender + Bonsai BIM</strong> e <strong>BIMCraft</strong>.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnExportarIFC2">⬇️ Baixar Arquivo .IFC (IFC4)</button>
+        </div>
+      </section>
+
+      <!-- ABA 2: DIMENSIONAMENTO DETALHADO -->
+      <section class="tab-pane" id="tab-resumo">
+        <div class="cards-grid" id="resumoCards"></div>
+      </section>
+
+      <!-- ABA 3: DESENHOS 2D VETORIAIS SVG -->
+      <section class="tab-pane" id="tab-2d">
+        <div class="svg-card">
+          <div class="svg-card-head">
+            <h3>Planta Baixa Geral da ETE</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBaixarPlantaSVG">⬇️ Baixar SVG</button>
+          </div>
+          <div id="svgPlantaWrap"></div>
+        </div>
+        <div class="svg-card">
+          <div class="svg-card-head">
+            <h3>Corte Longitudinal A-A</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBaixarCorteSVG">⬇️ Baixar SVG</button>
+          </div>
+          <div id="svgCorteWrap"></div>
+        </div>
+        <div class="svg-card">
+          <div class="svg-card-head">
+            <h3>Detalhe Transversal B-B</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBaixarDetalheSVG">⬇️ Baixar SVG</button>
+          </div>
+          <div id="svgDetalheWrap" style="max-width:620px; margin:0 auto;"></div>
+        </div>
+      </section>
+
+      <!-- ABA 4: MEMORIAL DE CÁLCULO -->
+      <section class="tab-pane" id="tab-memorial">
+        <div class="memorial-actions">
+          <button type="button" class="btn btn-primary" id="btnPrintMemorial2">🖨️ Imprimir / Salvar como PDF (A4)</button>
+        </div>
+        <div id="memorialContainer"></div>
+      </section>
+
+      <!-- ABA 5: TABELAS NORMATIVAS -->
+      <section class="tab-pane" id="tab-normas">
+        <div class="cards-grid" id="normasContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- SCRIPTS LOCAIS (Funcionam direto via file:// sem servidor!) -->
+  <script src="js/normas.js"></script>
+  <script src="js/calculos.js"></script>
+  <script src="js/ifc_generator.js"></script>
+  <script src="js/viewer3d.js"></script>
+  <script src="js/svg_drawings.js"></script>
+  <script src="js/memorial.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

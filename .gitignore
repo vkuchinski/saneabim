@@ -1,0 +1,20 @@
+# Pasta do aplicativo antigo e documentos normativos (PDFs ABNT com direitos autorais)
+app_antigo/
+
+# Arquivos gerados/exportados em testes locais
+*.ifc
+*.svg
+*.pdf
+*.dxf
+*.dwg
+projeto_*.json
+
+# Arquivos de sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
