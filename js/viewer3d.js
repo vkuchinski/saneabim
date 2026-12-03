@@ -574,7 +574,8 @@
         clipY: 0.0,
         xray: false,
         showLabels: true,
-        showGrid: true
+        showGrid: true,
+        theme: 'light'
       };
 
       this.cam = {
@@ -778,8 +779,15 @@
       const h = this.canvas.height;
       gl.viewport(0, 0, w, h);
 
-      // Fundo técnico claro-azulado estilo BIM Studio
-      gl.clearColor(0.945, 0.962, 0.980, 1.0);
+      // Fundo técnico adaptável (Claro Arquitetônico vs Escuro CAD Studio)
+      const isDark =
+        this.opts.theme === 'dark' ||
+        (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark');
+      if (isDark) {
+        gl.clearColor(0.055, 0.072, 0.105, 1.0);
+      } else {
+        gl.clearColor(0.952, 0.965, 0.980, 1.0);
+      }
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       const eye = [
@@ -795,7 +803,8 @@
       if (this.opts.showGrid && this.gpuGrid) {
         gl.useProgram(this.progLine);
         gl.uniformMatrix4fv(this.locLine.uMVP, false, mvp);
-        gl.uniform4f(this.locLine.uColor, 0.72, 0.78, 0.85, 0.65);
+        if (isDark) gl.uniform4f(this.locLine.uColor, 0.25, 0.34, 0.48, 0.45);
+        else gl.uniform4f(this.locLine.uColor, 0.72, 0.78, 0.85, 0.65);
         gl.uniform1f(this.locLine.uUseClip, 0.0);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.gpuGrid.vbo);
         gl.enableVertexAttribArray(this.locLine.aPos);

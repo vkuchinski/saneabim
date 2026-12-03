@@ -36,6 +36,20 @@
     return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
+  function showToast(msg) {
+    const region = $('toastRegion');
+    if (!region) return;
+    const el = document.createElement('div');
+    el.className = 'toast-item';
+    el.innerHTML = `<span class="toast-dot"></span><span>${msg}</span>`;
+    region.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('visible'));
+    setTimeout(() => {
+      el.classList.remove('visible');
+      setTimeout(() => el.remove(), 260);
+    }, 3000);
+  }
+
   function downloadFile(content, filename, mime) {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -46,6 +60,7 @@
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Arquivo gerado: ${filename}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -88,7 +103,7 @@
               <input type="text" class="inp-s-nome" data-idx="${idx}" value="${s.nome}" />
             </div>
             <div class="field">
-              <label>Tipologia / Uso (Tabela 1)</label>
+              <label>Tipologia / Uso</label>
               <select class="inp-s-tip" data-idx="${idx}">${optionsHtml(s.tipologiaId)}</select>
             </div>
             <div class="row-2">
@@ -258,33 +273,49 @@
     const df = res.disposicaoFinal;
     const q = res.quantitativosTotais;
 
-    $('kpiGrid').innerHTML = `
-      <div class="kpi-card">
+    const cards = [
+      `<div class="kpi-card">
         <div class="kpi-label">Vazão Diária (V<sub>d</sub>)</div>
         <div class="kpi-value">${fmt(t.vazaoDiariaL, 0)} L/d</div>
         <div class="kpi-sub">${fmt(t.vazaoDiariaM3, 2)} m³/dia &bull; ${fmt(t.cargaDboKg, 2)} kgDBO/d</div>
-      </div>
+      </div>`
+    ];
+
+    if (ts) {
+      cards.push(`
       <div class="kpi-card">
         <div class="kpi-label">Tanque Séptico</div>
-        <div class="kpi-value">${ts ? fmt(ts.volumeUtilM3, 2) + ' m³' : 'Desativado'}</div>
-        <div class="kpi-sub">${ts ? (ts.geometriaTipo === 'Cilíndrico' ? `Ø${fmt(ts.diametroM)} × h=${fmt(ts.profundidadeAdotadaM)}m` : `${fmt(ts.comprimentoM)}×${fmt(ts.larguraM)}×${fmt(ts.profundidadeAdotadaM)}m`) : '—'}</div>
-      </div>
+        <div class="kpi-value">${fmt(ts.volumeUtilM3, 2)} m³</div>
+        <div class="kpi-sub">${ts.geometriaTipo === 'Cilíndrico' ? `Ø${fmt(ts.diametroM)} × h=${fmt(ts.profundidadeAdotadaM)}m` : `${fmt(ts.comprimentoM)}×${fmt(ts.larguraM)}×${fmt(ts.profundidadeAdotadaM)}m`}</div>
+      </div>`);
+    }
+
+    if (fa) {
+      cards.push(`
       <div class="kpi-card">
         <div class="kpi-label">Filtro Anaeróbio</div>
-        <div class="kpi-value">${fa ? fmt(fa.volumeUtilLeitoM3, 2) + ' m³' : 'Desativado'}</div>
-        <div class="kpi-sub">${fa ? `A=${fmt(fa.areaRealM2)} m² &bull; H=${fmt(fa.alturaTotalInternaM)}m` : '—'}</div>
-      </div>
+        <div class="kpi-value">${fmt(fa.volumeUtilLeitoM3, 2)} m³</div>
+        <div class="kpi-sub">A=${fmt(fa.areaRealM2)} m² &bull; H=${fmt(fa.alturaTotalInternaM)}m</div>
+      </div>`);
+    }
+
+    if (df) {
+      cards.push(`
       <div class="kpi-card">
-        <div class="kpi-label">${df ? df.tipo : 'Disposição Final'}</div>
-        <div class="kpi-value">${df ? fmt(df.areaInfiltracaoNecessariaM2, 1) + ' m²' : 'Desativada'}</div>
-        <div class="kpi-sub">${df ? (df.tipo === 'Sumidouro' ? `${df.quantidadeSumidouros}× Ø${fmt(df.diametroSumidouroM)} × h=${fmt(df.profundidadeUtilSumidouroM)}m` : `${df.quantidadeValas}× L=${fmt(df.comprimentoPorValaM)}m`) : '—'}</div>
-      </div>
+        <div class="kpi-label">${df.tipo}</div>
+        <div class="kpi-value">${fmt(df.areaInfiltracaoNecessariaM2, 1)} m²</div>
+        <div class="kpi-sub">${df.tipo === 'Sumidouro' ? `${df.quantidadeSumidouros}× Ø${fmt(df.diametroSumidouroM)} × h=${fmt(df.profundidadeUtilSumidouroM)}m` : `${df.quantidadeValas}× L=${fmt(df.comprimentoPorValaM)}m`}</div>
+      </div>`);
+    }
+
+    cards.push(`
       <div class="kpi-card">
         <div class="kpi-label">Quantitativo Obra</div>
         <div class="kpi-value">${fmt(q.volEscavacaoM3, 1)} m³</div>
         <div class="kpi-sub">Escav. &bull; Conc: ${fmt(q.volConcretoM3, 1)}m³ &bull; Brita: ${fmt(q.volBritaM3, 1)}m³</div>
-      </div>
-    `;
+      </div>`);
+
+    $('kpiGrid').innerHTML = cards.join('');
   }
 
   function renderAlertas(res) {
@@ -648,9 +679,13 @@
     const params = coletarParametros();
     ultimoResultado = Calculos.calcularSistemaETE(params);
 
-    renderFlowStrip(ultimoResultado);
-    renderKPIs(ultimoResultado);
-    renderAlertas(ultimoResultado);
+    if ($('flowStrip')) renderFlowStrip(ultimoResultado);
+    if ($('kpiGrid')) renderKPIs(ultimoResultado);
+    if ($('alertStack')) renderAlertas(ultimoResultado);
+    if ($('railVazao')) $('railVazao').textContent = `${fmt(ultimoResultado.totais.vazaoDiariaL, 0)} L/d`;
+    if ($('railTS')) $('railTS').textContent = ultimoResultado.tanqueSeptico ? `${fmt(ultimoResultado.tanqueSeptico.volumeUtilM3)} m³` : '—';
+    if ($('railFA')) $('railFA').textContent = ultimoResultado.filtroAnaerobio ? `${fmt(ultimoResultado.filtroAnaerobio.volumeUtilLeitoM3)} m³` : '—';
+    if ($('railProjTitle')) $('railProjTitle').textContent = ultimoResultado.projeto.nome || 'Projeto sem título';
     renderResumoCards(ultimoResultado);
     renderOrcamento(ultimoResultado);
 
@@ -675,12 +710,12 @@
   function exportarIFC() {
     if (!ultimoResultado) return;
     const ifcText = IFCGenerator.gerarIFC4(ultimoResultado);
-    const slug = (ultimoResultado.projeto.nome || 'ETE_Sanitaria')
+    const slug = (ultimoResultado.projeto.nome || 'Sistema_Tratamento_Esgoto')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9_-]+/g, '_')
       .replace(/^_|_$/g, '');
-    downloadFile(ifcText, `${slug || 'ETE_Sanitaria'}_IFC4.ifc`, 'application/x-step');
+    downloadFile(ifcText, `${slug || 'Sistema_Tratamento_Esgoto'}_IFC4.ifc`, 'application/x-step');
   }
 
   function imprimirMemorial() {
@@ -755,18 +790,18 @@
 
     // Botões de exportação
     $('btnExportarIFC').addEventListener('click', exportarIFC);
-    $('btnExportarIFC2').addEventListener('click', exportarIFC);
+    if ($('btnExportarIFC2')) $('btnExportarIFC2').addEventListener('click', exportarIFC);
     $('btnImprimirMemorial').addEventListener('click', imprimirMemorial);
-    $('btnPrintMemorial2').addEventListener('click', imprimirMemorial);
+    if ($('btnPrintMemorial2')) $('btnPrintMemorial2').addEventListener('click', imprimirMemorial);
 
     $('btnBaixarPlantaSVG').addEventListener('click', () => {
-      downloadFile(SVGDrawings.gerarPlantaSVG(ultimoResultado), 'ETE_Planta_Baixa.svg', 'image/svg+xml');
+      downloadFile(SVGDrawings.gerarPlantaSVG(ultimoResultado), 'Sistema_Tratamento_Esgoto_Planta_Baixa.svg', 'image/svg+xml');
     });
     $('btnBaixarCorteSVG').addEventListener('click', () => {
-      downloadFile(SVGDrawings.gerarCorteLongitudinalSVG(ultimoResultado), 'ETE_Corte_Longitudinal_AA.svg', 'image/svg+xml');
+      downloadFile(SVGDrawings.gerarCorteLongitudinalSVG(ultimoResultado), 'Sistema_Tratamento_Esgoto_Corte_Longitudinal_AA.svg', 'image/svg+xml');
     });
     $('btnBaixarDetalheSVG').addEventListener('click', () => {
-      downloadFile(SVGDrawings.gerarDetalheTransversalSVG(ultimoResultado), 'ETE_Corte_Transversal_BB.svg', 'image/svg+xml');
+      downloadFile(SVGDrawings.gerarDetalheTransversalSVG(ultimoResultado), 'Sistema_Tratamento_Esgoto_Corte_Transversal_BB.svg', 'image/svg+xml');
     });
 
     // Quantitativos & Orçamento opcional
@@ -821,12 +856,75 @@
           }
           renderSetores();
           recalcular(true);
+          showToast('Projeto carregado com sucesso.');
         } catch (err) {
-          alert('Erro ao carregar arquivo JSON: ' + err.message);
+          showToast('Erro ao carregar JSON: ' + err.message);
         }
       };
       reader.readAsText(file);
     });
+
+    // Controles opcionais dos novos layouts (Tema Claro/Escuro, Inspetor Retrátil, Segmented Controls, HUD)
+    const btnTheme = $('btnToggleTheme');
+    if (btnTheme) {
+      btnTheme.addEventListener('click', () => {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const next = isDark ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        btnTheme.setAttribute('aria-pressed', String(next === 'dark'));
+        const lbl = btnTheme.querySelector('.theme-label');
+        if (lbl) lbl.textContent = next === 'dark' ? 'Claro' : 'Escuro';
+        if (viewer) viewer.setOption('theme', next);
+      });
+    }
+
+    const btnInsp = $('btnToggleInspector');
+    if (btnInsp) {
+      btnInsp.addEventListener('click', () => {
+        document.body.classList.toggle('inspector-collapsed');
+        const collapsed = document.body.classList.contains('inspector-collapsed');
+        btnInsp.setAttribute('aria-expanded', String(!collapsed));
+        if (viewer) {
+          setTimeout(() => viewer.render(), 220);
+        }
+      });
+    }
+
+    // Sincronizar controles segmentados opcionais (ex: Prismático/Cilíndrico, Sumidouro/Vala) com os <select>
+    document.querySelectorAll('[data-seg-target]').forEach((group) => {
+      const targetId = group.dataset.segTarget;
+      const sel = $(targetId);
+      if (!sel) return;
+      const btns = group.querySelectorAll('button[data-seg-val]');
+      const syncFromSelect = () => {
+        btns.forEach((b) => b.classList.toggle('active', b.dataset.segVal === sel.value));
+      };
+      btns.forEach((b) => {
+        b.addEventListener('click', () => {
+          sel.value = b.dataset.segVal;
+          syncFromSelect();
+          sel.dispatchEvent(new Event('change'));
+        });
+      });
+      sel.addEventListener('change', syncFromSelect);
+      syncFromSelect();
+    });
+
+    // Abas internas do Inspetor (para Versão A Estúdio)
+    document.querySelectorAll('[data-insp-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-insp-tab]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.insp-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        const pane = $(btn.dataset.inspTab);
+        if (pane) pane.classList.add('active');
+      });
+    });
+
+    // Aplica tema inicial ao viewer se data-theme="dark"
+    if (document.documentElement.getAttribute('data-theme') === 'dark' && viewer) {
+      viewer.setOption('theme', 'dark');
+    }
 
     recalcular(true);
   }

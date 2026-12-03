@@ -73,10 +73,10 @@
     const spanY = Math.max(3, b.maxY - b.minY);
     const W = 1040;
     const scale = Math.min(82, Math.max(22, (W - 120) / spanX));
-    const H = Math.max(300, Math.min(540, Math.round(spanY * scale + 130)));
+    const H = Math.max(330, Math.min(580, Math.round(spanY * scale + 165)));
 
     const ox = 60 - b.minX * scale;
-    const oy = H / 2 + ((b.minY + b.maxY) / 2) * scale;
+    const oy = (H + 24) / 2 + ((b.minY + b.maxY) / 2) * scale;
     const sx = (x) => +(ox + x * scale).toFixed(1);
     const sy = (y) => +(oy - y * scale).toFixed(1);
     const sd = (d) => +(d * scale).toFixed(1);
@@ -86,7 +86,7 @@
     // Fundo + Moldura técnica
     els.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     els.push(`<rect x="8" y="8" width="${W - 16}" height="${H - 16}" fill="none" stroke="#cbd5e1" stroke-width="1"/>`);
-    els.push(`<text x="22" y="28" font-size="12.5" font-weight="700" fill="#0f172a">PLANTA BAIXA — ARRANJO HIDROSSANITÁRIO DA ETE</text>`);
+    els.push(`<text x="22" y="28" font-size="12.5" font-weight="700" fill="#0f172a">PLANTA BAIXA — SISTEMA DE TRATAMENTO DE ESGOTO SANITÁRIO</text>`);
     els.push(`<text x="${W - 22}" y="28" text-anchor="end" font-size="10" fill="#475569">Escala proporcional | Cotas em metros (m)</text>`);
 
     // Eixo longitudinal de referência
@@ -214,8 +214,8 @@
     const els = [];
     els.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     els.push(`<rect x="8" y="8" width="${W - 16}" height="${H - 16}" fill="none" stroke="#cbd5e1" stroke-width="1"/>`);
-    els.push(`<text x="22" y="28" font-size="12.5" font-weight="700" fill="#0f172a">CORTE LONGITUDINAL A-A — PERFIL HIDRÁULICO E CAMADAS CONSTRUTIVAS</text>`);
-    els.push(`<text x="${W - 22}" y="28" text-anchor="end" font-size="10" fill="#475569">${esc(resultado.normaLabel)}</text>`);
+    els.push(`<text x="22" y="28" font-size="12.5" font-weight="700" fill="#0f172a">CORTE LONGITUDINAL A-A — SISTEMA DE TRATAMENTO DE ESGOTO SANITÁRIO</text>`);
+    els.push(`<text x="${W - 22}" y="28" text-anchor="end" font-size="10" fill="#475569">Perfil hidráulico e camadas construtivas | Cotas em metros (m)</text>`);
 
     // Solo de fundo abaixo do TN
     els.push(`<rect x="16" y="${sz(0)}" width="${W - 32}" height="${H - sz(0) - 16}" fill="url(#hatch-solo)" opacity="0.45"/>`);
@@ -380,7 +380,7 @@
 
     const df = resultado.disposicaoFinal;
     if (df && df.tipo === 'Vala de Infiltração') {
-      els.push(`<text x="18" y="26" font-size="11.5" font-weight="700" fill="#0f172a">CORTE TRANSVERSAL B-B — VALA DE INFILTRAÇÃO (NBR 17076 FIG. L.1)</text>`);
+      els.push(`<text x="18" y="26" font-size="11.5" font-weight="700" fill="#0f172a">CORTE TRANSVERSAL B-B — VALA DE INFILTRAÇÃO</text>`);
       const sc = Math.min(125, 165 / Math.max(1.0, df.profundidadeTotalEscavM));
       const cx = 190, z0 = 75;
       const wPx = df.larguraValaM * sc;
@@ -404,7 +404,7 @@
 
       // Chamadas explicativas à direita
       const lx = x0 + wPx + 24;
-      els.push(`<text x="${lx}" y="${z0 - 4}" font-size="9.5" fill="#334155">Sobreelevação p/ águas pluviais (L.3.6)</text>`);
+      els.push(`<text x="${lx}" y="${z0 - 4}" font-size="9.5" fill="#334155">Sobreelevação p/ águas pluviais</text>`);
       els.push(`<text x="${lx}" y="${z0 + hReat / 2 + 3}" font-size="9.5" font-weight="600" fill="#92400e">Reaterro de Solo (${df.alturaReaterroM.toFixed(2)} m)</text>`);
       els.push(`<text x="${lx}" y="${z0 + hReat + 4}" font-size="9.5" font-weight="700" fill="#0f172a">Manta Geotêxtil (topo, laterais e fundo)</text>`);
       els.push(`<text x="${lx}" y="${yTubo + 4}" font-size="9.5" font-weight="700" fill="#dc2626">Tubo Perfurado DN ${resultado.tubulacoes.dnFiltroDisposicaoMm} mm (orif. Ø10mm)</text>`);

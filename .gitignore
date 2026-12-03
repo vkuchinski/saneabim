@@ -1,6 +1,9 @@
 # Pasta do aplicativo antigo e documentos normativos (PDFs ABNT com direitos autorais)
 app_antigo/
 
+# Skills locais do agente (nao versionar)
+.agents/
+
 # Arquivos gerados/exportados em testes locais
 *.ifc
 *.svg
